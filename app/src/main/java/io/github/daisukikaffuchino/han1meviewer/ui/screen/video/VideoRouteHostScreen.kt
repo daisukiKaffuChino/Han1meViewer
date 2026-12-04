@@ -72,6 +72,7 @@ import io.github.daisukikaffuchino.han1meviewer.ui.player.PlaybackQuality
 import io.github.daisukikaffuchino.han1meviewer.ui.player.PlayerKernel
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.CommentViewModel
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.VideoViewModel
+import io.github.daisukikaffuchino.han1meviewer.util.toUiMessage
 import io.github.daisukikaffuchino.utils.loadAssetAs
 import io.github.daisukikaffuchino.utils.OrientationManager
 import io.github.daisukikaffuchino.utils.SonnerToast
@@ -484,7 +485,7 @@ fun VideoRouteHostScreen(
             viewModel.hanimeVideoStateFlow.collect { state ->
                 when (state) {
                     is UiState.Error -> {
-                        state.throwable.localizedMessage?.let(SonnerToast::error)
+                        SonnerToast.error(state.throwable.toUiMessage(activity))
                         if (state.throwable.toHanimeError().kind == HanimeErrorKind.Parse) {
                             uriHandler.openUri(getHanimeVideoLink(route.videoCode))
                         }

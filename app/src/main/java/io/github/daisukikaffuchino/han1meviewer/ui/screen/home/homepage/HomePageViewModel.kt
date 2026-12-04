@@ -1,10 +1,8 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.screen.home.homepage
 
-import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
-import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.logic.AppUpdateChecker
 import io.github.daisukikaffuchino.han1meviewer.logic.AppUpdateState
 import io.github.daisukikaffuchino.han1meviewer.logic.repository.HomeRepository
@@ -18,20 +16,16 @@ import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.AppViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 class HomePageViewModel: ViewModel() {
-    data class SessionExpiredMessage(
-        val message: String?,
-        @param:StringRes val fallbackResId: Int,
-    )
-
     private val _homePageFlow = MutableStateFlow<PagedUiState<HomeData>>(PagedUiState.Loading)
     val homePageFlow = _homePageFlow.asStateFlow()
 
-    private val _sessionExpiredMessage = MutableSharedFlow<SessionExpiredMessage>()
-    val sessionExpiredMessage = _sessionExpiredMessage
+    private val _sessionExpiredEvent = MutableSharedFlow<Unit>()
+    val sessionExpiredEvent = _sessionExpiredEvent.asSharedFlow()
 
     private val _appUpdateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Checking)
     val appUpdateState = _appUpdateState.asStateFlow()
@@ -93,12 +87,7 @@ class HomePageViewModel: ViewModel() {
                     is UiState.Error -> {
                         if (networkState.throwable.toHanimeError().kind == HanimeErrorKind.SessionExpired) {
                             logout()
-                            _sessionExpiredMessage.emit(
-                                SessionExpiredMessage(
-                                    message = networkState.throwable.message,
-                                    fallbackResId = R.string.login_state_expired,
-                                )
-                            )
+                            _sessionExpiredEvent.emit(Unit)
                         }
                         val previousData = (_homePageFlow.value as? PagedUiState.Success)?.data
                         _homePageFlow.value =

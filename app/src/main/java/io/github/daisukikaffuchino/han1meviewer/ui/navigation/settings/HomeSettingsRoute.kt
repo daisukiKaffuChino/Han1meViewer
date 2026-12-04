@@ -69,6 +69,7 @@ import io.github.daisukikaffuchino.han1meviewer.ui.screen.home.homepage.homeCate
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.home.homepage.saveHomeCategoryPreferences
 import io.github.daisukikaffuchino.han1meviewer.ui.widget.CheckInWidget
 import io.github.daisukikaffuchino.han1meviewer.util.AppLanguageManager
+import io.github.daisukikaffuchino.han1meviewer.util.toUiMessage
 import io.github.daisukikaffuchino.utils.ActivityManager
 import io.github.daisukikaffuchino.utils.folderSize
 import io.github.daisukikaffuchino.utils.SonnerToast
@@ -177,7 +178,7 @@ fun HomeSettingsRouteScreen(
             }.onFailure {
                 withContext(Dispatchers.Main) {
                     SonnerToast.error(
-                        it.message ?: context.getString(R.string.online_data_export_failed)
+                        it.toUiMessage(context, fallbackResId = R.string.online_data_export_failed)
                     )
                 }
             }
@@ -204,7 +205,7 @@ fun HomeSettingsRouteScreen(
             }.onFailure {
                 withContext(Dispatchers.Main) {
                     SonnerToast.error(
-                        it.message ?: context.getString(R.string.online_data_import_failed)
+                        it.toUiMessage(context, fallbackResId = R.string.online_data_import_failed)
                     )
                 }
             }

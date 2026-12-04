@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
  */
 class WatchHistoryViewModel : ViewModel() {
 
-    fun loadAllWatchHistories() =
+    val watchHistoriesFlow =
         DatabaseRepo.WatchHistory.loadAll()
             .catch { e -> LogUtil.e("WatchHistoryViewModel", "加载观看历史失败", e) }
             .flowOn(Dispatchers.IO)

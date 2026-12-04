@@ -143,8 +143,8 @@ fun MainActivityContent(
         }
     }
     LaunchedEffect(viewModel) {
-        viewModel.sessionExpiredMessage.collect { event ->
-            event.message?.let(SonnerToast::error) ?: SonnerToast.error(event.fallbackResId)
+        viewModel.sessionExpiredEvent.collect {
+            SonnerToast.error(R.string.login_state_expired)
         }
     }
     LaunchedEffect(homeState) {

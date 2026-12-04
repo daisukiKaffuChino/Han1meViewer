@@ -55,7 +55,7 @@ internal fun <T> pageIOFlow(
 }.flowOn(Dispatchers.IO)
 
 /**
- * 用于影片界面（成功但响应体为空时也不报错）。
+ * 用于影片界面（要求响应成功且响应体非空，否则统一映射为请求异常）。
  */
 internal fun <T> videoIOFlow(
     request: suspend () -> Response<ResponseBody>,

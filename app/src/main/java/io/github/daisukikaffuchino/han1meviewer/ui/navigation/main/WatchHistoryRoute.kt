@@ -14,7 +14,7 @@ fun WatchHistoryRouteScreen(
     val localViewModel: WatchHistoryViewModel = viewModel()
     val onlineViewModel: OnlineWatchHistoryViewModel = viewModel()
     WatchHistoryTabScreen(
-        localHistoriesFlow = localViewModel.loadAllWatchHistories(),
+        localHistoriesFlow = localViewModel.watchHistoriesFlow,
         onlineItems = onlineViewModel.items,
         onlineState = onlineViewModel.state,
         onlineSort = onlineViewModel.selectedSort,
