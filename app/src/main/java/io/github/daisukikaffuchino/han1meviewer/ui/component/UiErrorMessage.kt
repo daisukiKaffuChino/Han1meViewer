@@ -1,7 +1,9 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.component
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.util.toUiMessage
 
 /**
@@ -10,4 +12,5 @@ import io.github.daisukikaffuchino.han1meviewer.util.toUiMessage
  * 具体规则见 [io.github.daisukikaffuchino.han1meviewer.util.toUiMessage]。
  */
 @Composable
-fun Throwable.toUiMessage(): String = toUiMessage(LocalContext.current)
+fun Throwable.toUiMessage(@StringRes fallbackResId: Int = R.string.home_error_generic): String =
+    toUiMessage(LocalContext.current, fallbackResId)

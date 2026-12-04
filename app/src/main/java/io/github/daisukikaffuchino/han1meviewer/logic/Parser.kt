@@ -35,18 +35,9 @@ object Parser {
 
     fun homePageVer2(body: String): UiState<HomePage> = HanimeHomeParser.parse(body)
 
-    internal fun parseHomePageBody(
-        body: String,
-        isAvSite: Boolean,
-        isLoggedIn: Boolean,
-    ): UiState<HomePage> = HanimeHomeParser.parseHomePageBody(body, isAvSite, isLoggedIn)
-
     fun hanimeSearch(body: String): PagedUiState<HanimeSearchResult> = HanimeSearchParser.parse(body)
 
     fun hanimeVideo(body: String): UiState<HanimeVideo> = HanimeVideoParser.parse(body)
-
-    internal fun parseHanimeVideoBody(body: String, isAvSite: Boolean): UiState<HanimeVideo> =
-        HanimeVideoParser.parseHanimeVideoBody(body, isAvSite)
 
     fun hanimePreview(body: String): UiState<HanimePreview> = HanimePreviewParser.parse(body)
 

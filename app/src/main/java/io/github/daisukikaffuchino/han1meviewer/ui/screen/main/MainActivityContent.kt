@@ -1,6 +1,5 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.screen.main
 
-import android.content.Intent
 import android.content.res.Configuration
 import io.github.daisukikaffuchino.utils.LogUtil
 import androidx.compose.foundation.background
@@ -46,22 +45,21 @@ import io.github.daisukikaffuchino.han1meviewer.ui.component.UsageNoticeDialog
 import io.github.daisukikaffuchino.han1meviewer.ui.component.HapticTextButton as TextButton
 import io.github.daisukikaffuchino.han1meviewer.ui.component.ConfirmDialog
 import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.HomeRoute
+import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.AppNavigator
 import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.MainDrawerDestination
 import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.TopNavigation
 import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.VideoRoute
-import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.handleMainIntent
 import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.navigateDrawerDestination
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.home.homepage.HomePageViewModel
 import io.github.daisukikaffuchino.han1meviewer.videoUrlRegex
 import io.github.daisukikaffuchino.utils.SonnerToast
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 @Composable
 fun MainActivityContent(
     activity: MainActivity,
     viewModel: HomePageViewModel,
-    pendingNavigationRequests: Flow<Intent>,
+    navigator: AppNavigator,
     showAuthGuard: Boolean,
     showSiteSwitchConfirm: Boolean,
     logoutDialogCloseCurrentPage: Boolean?,
@@ -75,7 +73,7 @@ fun MainActivityContent(
     onConfirmLogout: () -> Unit,
     onOpenClipboardVideo: (String) -> Unit,
 ) {
-    val backStack = viewModel.mainBackStack
+    val backStack = navigator.backStack
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
@@ -142,11 +140,6 @@ fun MainActivityContent(
             if (result == SnackbarResult.ActionPerformed) {
                 onOpenClipboardVideo(videoCode)
             }
-        }
-    }
-    LaunchedEffect(Unit) {
-        pendingNavigationRequests.collect { intent ->
-            backStack.handleMainIntent(intent)
         }
     }
     LaunchedEffect(viewModel) {

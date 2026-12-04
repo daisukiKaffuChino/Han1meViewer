@@ -108,4 +108,41 @@ class NetworkErrorMessageTest {
             RuntimeException("something odd").toNetworkErrorMessageRes(),
         )
     }
+
+    @Test
+    fun `resolveUiMessage localizes HTTP status codes instead of exposing raw status text`() {
+        val resolver: (Int) -> String = { "res:$it" }
+        assertEquals(
+            "res:${R.string.home_error_server_unavailable}",
+            IllegalStateException("502 Bad Gateway").resolveUiMessage(resolveString = resolver),
+        )
+        assertEquals(
+            "res:${R.string.home_error_forbidden}",
+            IllegalStateException("403 Forbidden").resolveUiMessage(resolveString = resolver),
+        )
+        assertEquals(
+            "res:${R.string.home_error_not_found}",
+            IllegalStateException("404 Not Found").resolveUiMessage(resolveString = resolver),
+        )
+    }
+
+    @Test
+    fun `resolveUiMessage preserves server form errors and applies fallback cleanly`() {
+        val resolver: (Int) -> String = { "res:$it" }
+        assertEquals(
+            "新密碼不可與舊密碼相同",
+            IllegalStateException("新密碼不可與舊密碼相同").resolveUiMessage(resolveString = resolver),
+        )
+        assertEquals(
+            "res:${R.string.modify_failed}",
+            RuntimeException().resolveUiMessage(
+                fallbackResId = R.string.modify_failed,
+                resolveString = resolver,
+            ),
+        )
+        assertEquals(
+            "res:${R.string.home_error_generic}",
+            IOException("broken pipe").resolveUiMessage(resolveString = resolver),
+        )
+    }
 }

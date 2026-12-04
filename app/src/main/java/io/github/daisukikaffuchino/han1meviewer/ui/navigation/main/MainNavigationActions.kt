@@ -45,12 +45,14 @@ fun TopLevelBackStack<HanimeScreen>.handleMainIntent(intent: Intent) {
             "http", "https" -> {
                 val videoCode = uri.getQueryParameter("v")
                 if (videoCode != null) {
+                    intent.data = null
                     add(VideoRoute(videoCode))
                     return
                 }
             }
 
             "file", "content" -> {
+                intent.data = null
                 add(VideoRoute("-1", uri.toString()))
                 return
             }

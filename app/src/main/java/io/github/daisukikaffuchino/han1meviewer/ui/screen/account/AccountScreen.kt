@@ -111,7 +111,12 @@ fun AccountScreen(
             when (event.state) {
                 UiState.Empty -> Unit
                 is UiState.Error -> {
-                    SonnerToast.error(event.state.throwable.toUiMessage(context))
+                    SonnerToast.error(
+                        event.state.throwable.toUiMessage(
+                            context,
+                            fallbackResId = R.string.modify_failed,
+                        )
+                    )
                 }
 
                 is UiState.Success -> {

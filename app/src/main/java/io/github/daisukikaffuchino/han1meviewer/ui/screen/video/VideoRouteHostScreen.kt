@@ -414,7 +414,7 @@ fun VideoRouteHostScreen(
         val currentIndex = videos.indexOfFirst { it.videoCode == route.videoCode }
         if (currentIndex < 0) return
         val next = videos.getOrNull(currentIndex + 1) ?: return
-        activity.mainBackStack.replaceLast(
+        activity.navigator.backStack.replaceLast(
             VideoRoute(videoCode = next.videoCode, autoPlay = true)
         )
     }
@@ -721,7 +721,7 @@ fun VideoRouteHostScreen(
         onReplay = playbackController::replay,
         onBackClick = { activity.onBackPressedDispatcher.onBackPressed() },
         onHomeClick = {
-            activity.mainBackStack.popTo(HomeRoute)
+            activity.navigator.backStack.popTo(HomeRoute)
         },
         onFullscreenClick = {
             if (isFullscreen) exitFullscreen() else enterFullscreen()

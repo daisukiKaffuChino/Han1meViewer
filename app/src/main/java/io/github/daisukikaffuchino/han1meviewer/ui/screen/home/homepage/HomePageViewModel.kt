@@ -15,9 +15,6 @@ import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
 import io.github.daisukikaffuchino.han1meviewer.logic.state.toHanimeError
 import io.github.daisukikaffuchino.han1meviewer.logout
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.AppViewModel
-import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.HanimeScreen
-import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.HomeRoute
-import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.TopLevelBackStack
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,8 +22,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 class HomePageViewModel: ViewModel() {
-    val mainBackStack = TopLevelBackStack<HanimeScreen>(HomeRoute)
-
     data class SessionExpiredMessage(
         val message: String?,
         @param:StringRes val fallbackResId: Int,
