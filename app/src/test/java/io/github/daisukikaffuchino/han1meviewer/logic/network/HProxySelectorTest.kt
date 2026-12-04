@@ -56,8 +56,9 @@ class HProxySelectorTest {
         @JvmStatic
         @BeforeClass
         fun installSettingsRepository() {
-            runCatching {
+            try {
                 SettingsRepository.install(FakeSettingsStore(AppSettings()))
+            } catch (_: Throwable) {
             }
         }
     }

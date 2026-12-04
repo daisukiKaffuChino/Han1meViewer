@@ -190,7 +190,6 @@ fun MainActivityContent(
             if (handled) {
                 scope.launch { drawerState.close() }
             }
-            handled
         },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {

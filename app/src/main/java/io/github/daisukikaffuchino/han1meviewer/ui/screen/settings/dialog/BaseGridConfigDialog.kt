@@ -17,6 +17,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -28,6 +32,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import io.github.daisukikaffuchino.han1meviewer.ui.component.HapticTextButton as TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -225,18 +234,38 @@ private fun GridConfigInputRow(option: GridRangeOption, isDecimal: Boolean) {
                         )
                     }
 
-                    BasicTextField(
-                        value = option.value,
-                        onValueChange = { input ->
+                    val textState = rememberTextFieldState(initialText = option.value)
+                    val currentValue by rememberUpdatedState(option.value)
+                    val currentOnValueChange by rememberUpdatedState(option.onValueChange)
+                    val decimalPattern = remember { Regex("^\\d*(\\.\\d*)?$") }
+                    val inputFilter = remember(isDecimal) {
+                        InputTransformation {
+                            val candidate = asCharSequence()
                             val isValid = if (isDecimal) {
-                                input.isEmpty() || input.matches(Regex("^\\d*(\\.\\d*)?$"))
+                                candidate.isEmpty() || decimalPattern.matches(candidate)
                             } else {
-                                input.isEmpty() || input.all(Char::isDigit)
+                                candidate.isEmpty() || candidate.all(Char::isDigit)
                             }
-                            if (isValid) option.onValueChange(input)
-                        },
-                        singleLine = true,
-                        maxLines = 1,
+                            if (!isValid) revertAllChanges()
+                        }
+                    }
+                    LaunchedEffect(option.value) {
+                        if (textState.text.toString() != option.value) {
+                            textState.setTextAndPlaceCursorAtEnd(option.value)
+                        }
+                    }
+                    LaunchedEffect(textState) {
+                        snapshotFlow { textState.text.toString() }.collect { current ->
+                            if (current != currentValue) {
+                                currentOnValueChange(current)
+                            }
+                        }
+                    }
+
+                    BasicTextField(
+                        state = textState,
+                        inputTransformation = inputFilter,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(
                             textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurface
@@ -244,7 +273,7 @@ private fun GridConfigInputRow(option: GridRangeOption, isDecimal: Boolean) {
                         keyboardOptions = KeyboardOptions(
                             keyboardType = if (isDecimal) KeyboardType.Decimal else KeyboardType.Number
                         ),
-                        decorationBox = { innerTextField ->
+                        decorator = { innerTextField ->
                             Box(
                                 modifier = Modifier
                                     .width(40.dp)

@@ -137,7 +137,10 @@ class VideoRouteActions(
     fun quickCheckIn(record: CheckInRecordEntity) {
         scope.launch(Dispatchers.IO) {
             CheckInRecordDatabase.getDatabase(context).checkInDao().insert(record)
-            runCatching { CheckInWidget().updateAll(context) }
+            try {
+                CheckInWidget().updateAll(context)
+            } catch (_: Throwable) {
+            }
             withContext(Dispatchers.Main) {
                 SonnerToast.success(R.string.checkin_success)
             }

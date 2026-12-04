@@ -29,8 +29,11 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,6 +56,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -473,6 +477,21 @@ fun SearchAppBar(
     modifier: Modifier = Modifier
 ) {
     val kb = LocalSoftwareKeyboardController.current
+    val queryState = rememberTextFieldState(initialText = query)
+    val currentQuery by rememberUpdatedState(query)
+    val currentOnQueryChange by rememberUpdatedState(onQueryChange)
+    LaunchedEffect(query) {
+        if (queryState.text.toString() != query) {
+            queryState.setTextAndPlaceCursorAtEnd(query)
+        }
+    }
+    LaunchedEffect(queryState) {
+        snapshotFlow { queryState.text.toString() }.collect { text ->
+            if (text != currentQuery) {
+                currentOnQueryChange(text)
+            }
+        }
+    }
     Surface(
         color =
             MaterialTheme.colorScheme.surface,
@@ -510,26 +529,25 @@ fun SearchAppBar(
                         .focusRequester(focusRequester)
                 ) {
                     BasicTextField(
-                        value = query,
-                        onValueChange = onQueryChange,
+                        state = queryState,
                         modifier = Modifier
                             .fillMaxSize()
                             .onFocusChanged { onFocusChanged(it.isFocused) }
                             .padding(horizontal = 12.dp),
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = {
+                        onKeyboardAction = {
                             kb?.hide()
                             onSearch()
-                        }),
-                        decorationBox = { inner ->
+                        },
+                        decorator = { inner ->
                             Box(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.CenterStart
                             ) {
-                                if (query.isEmpty()) {
+                                if (queryState.text.isEmpty()) {
                                     Text(
                                         text = stringResource(R.string.search_video_hint),
                                         style = MaterialTheme.typography.bodyLarge,
@@ -538,10 +556,14 @@ fun SearchAppBar(
                                 }
                                 inner()
                             }
-                        })
+                        }
+                    )
                 }
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) {
+                    IconButton(onClick = {
+                        queryState.clearText()
+                        onQueryChange("")
+                    }) {
                         Icon(
                             painterResource(R.drawable.ic_close),
                             contentDescription = stringResource(R.string.clear_checkin),

@@ -185,7 +185,10 @@ class CheckInCalendarViewModel : ViewModel() {
     }
 
     private suspend fun updateWidget() {
-        runCatching { CheckInWidget().updateAll(application) }
+        try {
+            CheckInWidget().updateAll(application)
+        } catch (_: Throwable) {
+        }
     }
 
     companion object {

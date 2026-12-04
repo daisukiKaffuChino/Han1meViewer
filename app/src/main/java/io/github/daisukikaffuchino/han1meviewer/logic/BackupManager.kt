@@ -150,7 +150,10 @@ object BackupManager {
             )
         }
 
-        runCatching { CheckInWidget().updateAll(context) }
+        try {
+            CheckInWidget().updateAll(context)
+        } catch (_: Throwable) {
+        }
     }
 
     private suspend fun exportTo(context: Context, outputStream: OutputStream) {

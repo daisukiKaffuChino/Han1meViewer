@@ -89,7 +89,10 @@ object HyWebViewHelper {
                     ) {
                         return@forEach
                     }
-                    runCatching { builder.header(key, value) }
+                    try {
+                        builder.header(key, value)
+                    } catch (_: Throwable) {
+                    }
                 }
 
                 val cookie = runCatching {
@@ -121,7 +124,10 @@ object HyWebViewHelper {
                 EchLog.w(TAG, "WebView ECH request failed for $host: $lastError")
                 if (attempt == 0) {
                     EchDoh.invalidateEch(host)
-                    runCatching { Thread.sleep(300) }
+                    try {
+                        Thread.sleep(300)
+                    } catch (_: Throwable) {
+                    }
                 }
             }
         }
@@ -147,9 +153,15 @@ object HyWebViewHelper {
                 Regex(""";\s*Secure""", RegexOption.IGNORE_CASE),
                 "",
             )
-            runCatching { manager.setCookie(url, cookie) }
+            try {
+                manager.setCookie(url, cookie)
+            } catch (_: Throwable) {
+            }
         }
-        runCatching { manager.flush() }
+        try {
+            manager.flush()
+        } catch (_: Throwable) {
+        }
     }
 
     private fun parseContentType(value: String): Pair<String, String?> {

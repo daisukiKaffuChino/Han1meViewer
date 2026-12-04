@@ -11,15 +11,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ButtonShapes
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -242,6 +245,17 @@ fun SettingSliderItem(
     val totalSteps = if (step > 0) {
         ((valueRange.last - valueRange.first) / step) - 1
     } else 0
+    @OptIn(ExperimentalMaterial3Api::class)
+    val sliderState = rememberSliderState(
+        value.toFloat(),
+        totalSteps.coerceAtLeast(0),
+        valueRange.first.toFloat()..valueRange.last.toFloat(),
+    )
+    LaunchedEffect(value) {
+        if (sliderState.value.roundToInt() != value) {
+            sliderState.value = value.toFloat()
+        }
+    }
     SettingSurface(modifier = modifier) {
         Column(
             modifier = Modifier
@@ -259,11 +273,13 @@ fun SettingSliderItem(
                 enabled = true,
                 applyContainerPadding = false,
             )
+            @OptIn(ExperimentalMaterial3Api::class)
             Slider(
-                value = value.toFloat(),
-                onValueChange = { onValueChange(it.roundToInt()) },
-                valueRange = valueRange.first.toFloat()..valueRange.last.toFloat(),
-                steps = totalSteps.coerceAtLeast(0),
+                state = sliderState,
+                onValueChange = { newValue ->
+                    sliderState.value = newValue
+                    onValueChange(newValue.roundToInt())
+                },
             )
         }
     }

@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.SingletonImageLoader
+import coil3.annotation.DelicateCoilApi
 import io.github.daisukikaffuchino.han1meviewer.EMPTY_STRING
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import io.github.daisukikaffuchino.han1meviewer.R
@@ -51,6 +52,7 @@ private enum class DohConflictTarget {
     EnableBuiltInHosts,
 }
 
+@OptIn(DelicateCoilApi::class)
 @Composable
 fun NetworkSettingsRouteScreen(
     embedded: Boolean = false,

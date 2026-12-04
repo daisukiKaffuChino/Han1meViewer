@@ -16,7 +16,11 @@ plugins {
 }
 
 android {
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
     ndkVersion = EchH3.NDK_VERSION
 
     defaultConfig {

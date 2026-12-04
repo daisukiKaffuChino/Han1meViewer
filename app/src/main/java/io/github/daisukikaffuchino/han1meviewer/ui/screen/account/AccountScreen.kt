@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -29,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
@@ -49,8 +53,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -203,9 +205,9 @@ private fun AccountContent(
     var name by rememberSaveable(account.username) { mutableStateOf(account.username) }
     var email by rememberSaveable(account.email) { mutableStateOf(account.email) }
 
-    var oldPassword by rememberSaveable { mutableStateOf("") }
-    var newPassword by rememberSaveable { mutableStateOf("") }
-    var newPasswordConfirm by rememberSaveable { mutableStateOf("") }
+    val oldPasswordState = rememberTextFieldState()
+    val newPasswordState = rememberTextFieldState()
+    val newPasswordConfirmState = rememberTextFieldState()
 
     var oldPasswordVisible by rememberSaveable { mutableStateOf(false) }
     var newPasswordVisible by rememberSaveable { mutableStateOf(false) }
@@ -403,9 +405,8 @@ private fun AccountContent(
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
-                OutlinedTextField(
-                    value = oldPassword,
-                    onValueChange = { oldPassword = it },
+                OutlinedSecureTextField(
+                    state = oldPasswordState,
                     label = { Text(stringResource(R.string.old_password)) },
                     leadingIcon = {
                         Icon(
@@ -424,14 +425,16 @@ private fun AccountContent(
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    visualTransformation = if (oldPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    singleLine = true,
+                    textObfuscationMode = if (oldPasswordVisible) {
+                        TextObfuscationMode.Visible
+                    } else {
+                        TextObfuscationMode.RevealLastTyped
+                    },
                     shape = MaterialTheme.shapes.medium
                 )
 
-                OutlinedTextField(
-                    value = newPassword,
-                    onValueChange = { newPassword = it },
+                OutlinedSecureTextField(
+                    state = newPasswordState,
                     label = { Text(stringResource(R.string.new_password)) },
                     leadingIcon = {
                         Icon(
@@ -442,7 +445,7 @@ private fun AccountContent(
                     trailingIcon = {
                         IconButton(onClick = { newPasswordVisible = !newPasswordVisible }) {
                             Icon(
-                                painter = if (oldPasswordVisible) painterResource(R.drawable.ic_visibility) else painterResource(
+                                painter = if (newPasswordVisible) painterResource(R.drawable.ic_visibility) else painterResource(
                                     R.drawable.ic_visibility_off
                                 ),
                                 contentDescription = null
@@ -450,14 +453,16 @@ private fun AccountContent(
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    visualTransformation = if (newPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    singleLine = true,
+                    textObfuscationMode = if (newPasswordVisible) {
+                        TextObfuscationMode.Visible
+                    } else {
+                        TextObfuscationMode.RevealLastTyped
+                    },
                     shape = MaterialTheme.shapes.medium
                 )
 
-                OutlinedTextField(
-                    value = newPasswordConfirm,
-                    onValueChange = { newPasswordConfirm = it },
+                OutlinedSecureTextField(
+                    state = newPasswordConfirmState,
                     label = { Text(stringResource(R.string.confirm_new_password)) },
                     leadingIcon = {
                         Icon(
@@ -468,7 +473,7 @@ private fun AccountContent(
                     trailingIcon = {
                         IconButton(onClick = { confirmPasswordVisible = !confirmPasswordVisible }) {
                             Icon(
-                                painter = if (oldPasswordVisible) painterResource(R.drawable.ic_visibility) else painterResource(
+                                painter = if (confirmPasswordVisible) painterResource(R.drawable.ic_visibility) else painterResource(
                                     R.drawable.ic_visibility_off
                                 ),
                                 contentDescription = null
@@ -476,8 +481,11 @@ private fun AccountContent(
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    visualTransformation = if (confirmPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    singleLine = true,
+                    textObfuscationMode = if (confirmPasswordVisible) {
+                        TextObfuscationMode.Visible
+                    } else {
+                        TextObfuscationMode.RevealLastTyped
+                    },
                     shape = MaterialTheme.shapes.medium
                 )
 
@@ -500,17 +508,23 @@ private fun AccountContent(
 
                 Button(
                     onClick = {
+                        val oldPassword = oldPasswordState.text.toString()
+                        val newPassword = newPasswordState.text.toString()
+                        val newPasswordConfirm = newPasswordConfirmState.text.toString()
                         if (newPassword != newPasswordConfirm) {
                             SonnerToast.warning(R.string.password_not_match)
                         } else {
                             onUpdatePassword(oldPassword, newPassword, newPasswordConfirm)
-                            oldPassword = ""
-                            newPassword = ""
-                            newPasswordConfirm = ""
+                            oldPasswordState.clearText()
+                            newPasswordState.clearText()
+                            newPasswordConfirmState.clearText()
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !isSubmitting && oldPassword.isNotBlank() && newPassword.isNotBlank() && newPasswordConfirm.isNotBlank(),
+                    enabled = !isSubmitting &&
+                        oldPasswordState.text.isNotBlank() &&
+                        newPasswordState.text.isNotBlank() &&
+                        newPasswordConfirmState.text.isNotBlank(),
                 ) {
                     if (isUpdatingPassword) {
                         LoadingIndicator(

@@ -234,8 +234,9 @@ class HanimeDownloadWorker(
                 }
                 LogUtil.e(TAG, "下载失败，准备清理残留文件：$videoCode", e)
                 if (file.exists() && file.length() == 0L) {
-                    runCatching {
+                    try {
                         HFileManager.getDownloadVideoFolder(context, videoCode).deleteRecursively()
+                    } catch (_: Throwable) {
                     }
                 }
             } finally {
