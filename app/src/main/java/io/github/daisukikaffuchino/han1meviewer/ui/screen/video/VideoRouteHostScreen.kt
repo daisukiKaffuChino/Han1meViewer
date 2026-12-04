@@ -102,7 +102,7 @@ fun VideoRouteHostScreen(
             context = activity,
             kernel = kernel,
             allowCast = SettingsRepository.enableGoogleCast &&
-                    route.localUri == null && route.videoCode != "-1",
+                    route.localUri == null && !route.isDirectMedia,
         )
     }
     val playbackController = remember(playbackEngine) { ComposePlaybackController(playbackEngine) }
@@ -394,7 +394,7 @@ fun VideoRouteHostScreen(
     }
 
     fun markWatchedIfReachedThreshold() {
-        if (watchedMarked || viewModel.fromDownload || route.videoCode == "-1") return
+        if (watchedMarked || viewModel.fromDownload || route.isDirectMedia) return
         val engine = playbackController.state.value.engine
         val duration = engine.durationMs
         if (duration <= 0L) return
@@ -438,7 +438,7 @@ fun VideoRouteHostScreen(
         val lifecycleObserver = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
-                    if (route.videoCode != "-1") {
+                    if (!route.isDirectMedia) {
                         val progress = playbackController.state.value.engine.positionMs
                         markWatchedIfReachedThreshold()
                         scope.launch {
@@ -475,8 +475,8 @@ fun VideoRouteHostScreen(
         pendingDownloadPrompt = null
         videoTitle = ""
         viewModel.videoCode = route.videoCode
-        viewModel.fromDownload = route.videoCode == "-1" || route.localUri != null
-        viewModel.getHanimeVideo(route.videoCode, route.localUri)
+        viewModel.fromDownload = route.isDirectMedia || route.localUri != null
+        viewModel.getHanimeVideo(route.videoCode, route.localUri, isDirectMedia = route.isDirectMedia)
     }
 
     LaunchedEffect(route.videoCode, route.localUri, playbackController, viewModel.fromDownload) {

@@ -52,7 +52,7 @@ data class AvatarCropRoute(
 @Serializable
 data class SearchRoute(
     val query: String? = null,
-    val advancedSearchJson: String? = null,
+    val advancedSearchParams: Map<String, String>? = null,
 ) : HanimeScreen
 
 @Serializable
@@ -74,7 +74,14 @@ data class PreviewCommentRoute(
 
 @Serializable
 data class VideoRoute(
-    val videoCode: String,
+    val videoCode: String = "",
     val localUri: String? = null,
     val autoPlay: Boolean = false,
-) : HanimeScreen
+    val isDirectMedia: Boolean = false,
+) : HanimeScreen {
+    companion object {
+        /** 仅播放指定本地文件或直链 URL，无对应站点影片详情。 */
+        fun directMedia(uri: String): VideoRoute =
+            VideoRoute(videoCode = "", localUri = uri, isDirectMedia = true)
+    }
+}

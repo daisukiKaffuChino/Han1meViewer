@@ -257,8 +257,12 @@ class VideoViewModel(
             tags = emptyList(),
         )
     }
-    fun getHanimeVideo(videoCode: String,localUri: String? = null) {
-        if (videoCode == "-1"){
+    fun getHanimeVideo(
+        videoCode: String,
+        localUri: String? = null,
+        isDirectMedia: Boolean = false,
+    ) {
+        if (isDirectMedia || videoCode.isBlank()) {
             val localPlayInfo = buildLocalPlayInfo(localUri)
             _hanimeVideoStateFlow.value = UiState.Success(localPlayInfo)
             _hanimeVideoFlow.value = localPlayInfo

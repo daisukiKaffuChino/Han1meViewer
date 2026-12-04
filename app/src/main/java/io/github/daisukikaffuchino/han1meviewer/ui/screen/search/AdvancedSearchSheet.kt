@@ -57,8 +57,12 @@ import io.github.daisukikaffuchino.han1meviewer.logic.model.SearchOption.Compani
 import io.github.daisukikaffuchino.han1meviewer.logic.model.SearchOption.Companion.get
 import io.github.daisukikaffuchino.han1meviewer.ui.component.SelectableTag
 import io.github.daisukikaffuchino.han1meviewer.ui.component.SettingChoiceItem
-import io.github.daisukikaffuchino.han1meviewer.ui.component.lazy.LazyColumn
-import io.github.daisukikaffuchino.han1meviewer.ui.component.lazy.LazyVerticalGrid
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import io.github.daisukikaffuchino.han1meviewer.ui.model.AdvancedSearchDialogState
 import io.github.daisukikaffuchino.han1meviewer.ui.model.SearchScopeSection
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.SearchViewModel

@@ -10,8 +10,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.search.AdvancedSearchSheet
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.search.SearchScreen
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.SearchViewModel
-import io.github.daisukikaffuchino.utils.rememberCopyTextToClipboard
-import kotlinx.serialization.json.Json
 
 @Composable
 fun SearchRouteScreen(
@@ -22,21 +20,16 @@ fun SearchRouteScreen(
     val viewModel: SearchViewModel = viewModel()
     var showAdvancedSearchSheet by remember { mutableStateOf(false) }
 
-    LaunchedEffect(route.advancedSearchJson) {
-        route.advancedSearchJson?.let { json ->
-            runCatching { Json.decodeFromString<Map<String, String>>(json) }
-                .onSuccess { params ->
-                    params.forEach { (key, value) ->
-                        when (key.uppercase()) {
-                            "QUERY" -> viewModel.query = value
-                            "GENRE" -> viewModel.genre = value
-                            "SORT" -> viewModel.sort = value
-                            "YEAR" -> viewModel.year = value.toIntOrNull()
-                            "MONTH" -> viewModel.month = value.toIntOrNull()
-                            "DURATION" -> viewModel.duration = value
-                        }
-                    }
-                }
+    LaunchedEffect(route.advancedSearchParams) {
+        route.advancedSearchParams?.forEach { (key, value) ->
+            when (key.uppercase()) {
+                "QUERY" -> viewModel.query = value
+                "GENRE" -> viewModel.genre = value
+                "SORT" -> viewModel.sort = value
+                "YEAR" -> viewModel.year = value.toIntOrNull()
+                "MONTH" -> viewModel.month = value.toIntOrNull()
+                "DURATION" -> viewModel.duration = value
+            }
         }
     }
 

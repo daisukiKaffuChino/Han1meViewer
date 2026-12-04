@@ -54,7 +54,8 @@ import io.github.daisukikaffuchino.han1meviewer.ui.component.ArtistItem
 import io.github.daisukikaffuchino.han1meviewer.ui.component.LoadMoreFooter
 import io.github.daisukikaffuchino.han1meviewer.ui.component.PaginationPager
 import io.github.daisukikaffuchino.han1meviewer.ui.component.VideoCardItem
-import io.github.daisukikaffuchino.han1meviewer.ui.component.lazy.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.fakeArtists
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.fakeVideos
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.rememberVideoGridColumns

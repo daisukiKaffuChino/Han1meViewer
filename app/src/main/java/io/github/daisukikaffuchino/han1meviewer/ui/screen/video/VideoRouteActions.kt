@@ -25,7 +25,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import java.io.Serializable
 
 class VideoRouteActions(
@@ -61,7 +60,7 @@ class VideoRouteActions(
         }
         val routeMap = bundleMap.mapValues { it.value.toString() }
         (context as? MainActivity)?.navigator?.backStack?.add(
-            SearchRoute(query = artist.name, advancedSearchJson = Json.encodeToString(routeMap))
+            SearchRoute(query = artist.name, advancedSearchParams = routeMap)
         )
     }
 

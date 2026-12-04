@@ -12,8 +12,7 @@ plugins {
     alias(libs.plugins.org.jetbrains.kotlin.plugin.serialization)
     alias(libs.plugins.com.google.devtools.ksp)
     alias(libs.plugins.compose.compiler)
-    id("com.mikepenz.aboutlibraries.plugin") version "15.2.0"
-    id("com.github.ben-manes.versions") version "0.65.0"
+    alias(libs.plugins.aboutlibraries)
 }
 
 android {
