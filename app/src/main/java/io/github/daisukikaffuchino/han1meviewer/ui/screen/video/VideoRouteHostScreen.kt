@@ -903,7 +903,7 @@ fun VideoRouteHostScreen(
         ) {
             ClassicTabletLayoutConfig(
                 relatedItems = relatedItems,
-                onHideRelatedInIntroChange = { viewModel.hideRelatedInIntro = it },
+                onHideRelatedInIntroChange = viewModel::setHideRelatedInIntro,
                 onSideRelatedCollapsedChange = { isSideRelatedCollapsed = it },
                 onOpenVideo = { item -> activity.showVideoDetailFragment(item.videoCode) },
             )

@@ -28,6 +28,7 @@ import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.CommentViewModel
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.VideoViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -58,6 +59,11 @@ fun RenderVideoIntroductionContent(
 ) {
     val videoState = viewModel.hanimeVideoStateFlow.collectAsStateWithLifecycle().value
     val video = viewModel.displayVideoFlow.collectAsStateWithLifecycle().value
+    val hideRelatedInIntro by remember(viewModel) {
+        viewModel.videoHostUiStateFlow
+            .map { it.hideRelatedInIntro }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = viewModel.videoHostUiStateFlow.value.hideRelatedInIntro)
     val checkInEnabled by SettingsRepository.checkInEnabledFlow.collectAsStateWithLifecycle()
     val videoShareText = video?.title?.let { title ->
         getHanimeShareText(title, videoCode)
@@ -69,7 +75,7 @@ fun RenderVideoIntroductionContent(
             video = video,
             state = videoState,
             fromDownload = viewModel.fromDownload,
-            hideRelatedInIntro = viewModel.hideRelatedInIntro,
+            hideRelatedInIntro = hideRelatedInIntro,
             playlistInitialIndex = viewModel.getPlaylistFirstVisibleIndex(videoCode),
             introFirstVisibleItemIndex = introScrollState.firstVisibleItemIndex,
             introFirstVisibleItemScrollOffset = introScrollState.firstVisibleItemScrollOffset,

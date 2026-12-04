@@ -1,14 +1,9 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.viewmodel
 
 import io.github.daisukikaffuchino.utils.LogUtil
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import androidx.lifecycle.LiveData
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import io.github.daisukikaffuchino.han1meviewer.EMPTY_STRING
 import io.github.daisukikaffuchino.han1meviewer.HanimeResolution
@@ -22,7 +17,6 @@ import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import io.github.daisukikaffuchino.han1meviewer.logic.entity.HKeyframeEntity
 import io.github.daisukikaffuchino.han1meviewer.logic.entity.WatchHistoryEntity
 import io.github.daisukikaffuchino.han1meviewer.logic.entity.download.HanimeDownloadEntity
-import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeInfo
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeVideo
 import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.AppViewModel.csrfToken
@@ -71,6 +65,8 @@ class VideoViewModel(
         val isScrollDisabled: Boolean = false,
         val isInPipMode: Boolean = false,
         val playerHeightDp: Dp? = 250.dp,
+        // 平板横屏模式下，左栏不显示相关视频（右栏已显示）
+        val hideRelatedInIntro: Boolean = false,
     )
 
     private data class VideoIntroUiState(
@@ -97,11 +93,7 @@ class VideoViewModel(
 
     var fromDownload = false
 
-    // 平板横屏模式下，左栏不显示相关视频（右栏已显示）
-    var hideRelatedInIntro by mutableStateOf(false)
     var hKeyframes: HKeyframeEntity? = null
-    private val _videoList = MutableLiveData<List<HanimeInfo>>()
-    val videoList: LiveData<List<HanimeInfo>> = _videoList
     private val _hanimeVideoStateFlow =
         MutableStateFlow<UiState<HanimeVideo>>(UiState.Loading)
     val hanimeVideoStateFlow = _hanimeVideoStateFlow.asStateFlow()
@@ -161,10 +153,6 @@ class VideoViewModel(
     private val _videoHostUiStateFlow = MutableStateFlow(VideoHostUiState())
     val videoHostUiStateFlow = _videoHostUiStateFlow.asStateFlow()
 
-    fun setVideoList(list: List<HanimeInfo>) {
-        _videoList.value = list
-    }
-
     fun getPlaylistFirstVisibleIndex(videoCode: String): Int? {
         return videoIntroUiStateMap[videoCode]?.playlistFirstVisibleIndex
     }
@@ -213,6 +201,10 @@ class VideoViewModel(
 
     fun setPlayerHeightDp(playerHeightDp: Dp?) {
         _videoHostUiStateFlow.update { it.copy(playerHeightDp = playerHeightDp) }
+    }
+
+    fun setHideRelatedInIntro(hideRelatedInIntro: Boolean) {
+        _videoHostUiStateFlow.update { it.copy(hideRelatedInIntro = hideRelatedInIntro) }
     }
 
     fun setIntroScrollState(
@@ -351,9 +343,7 @@ class VideoViewModel(
                 videoCode, likeStatus, currentUserId, csrfToken
             ).collect { state ->
                 _addToFavVideoFlow.emit(state)
-                if (likeStatus) {
-                    _hanimeVideoFlow.update { it?.rateVideo(isPositive = true) }
-                } else {
+                if (state is UiState.Success) {
                     _hanimeVideoFlow.update { it?.rateVideo(isPositive = true) }
                 }
             }
@@ -390,12 +380,16 @@ class VideoViewModel(
         position: Int,
     ) {
         viewModelScope.launch {
-            MyListRepository.addToMyList(listCode, videoCode, isChecked, position, csrfToken).collect {
-                _modifyMyListFlow.emit(it)
-                _hanimeVideoFlow.update { prev ->
-                    val myList = prev?.myList?.myListInfo.orEmpty().toMutableList()
-                    myList[position] = myList[position].copy(isSelected = isChecked)
-                    prev?.copy(myList = prev.myList?.copy(myListInfo = myList))
+            MyListRepository.addToMyList(listCode, videoCode, isChecked, position, csrfToken).collect { state ->
+                _modifyMyListFlow.emit(state)
+                if (state is UiState.Success) {
+                    _hanimeVideoFlow.update { prev ->
+                        val currentList = prev?.myList ?: return@update prev
+                        if (position !in currentList.myListInfo.indices) return@update prev
+                        val updatedInfo = currentList.myListInfo.toMutableList()
+                        updatedInfo[position] = updatedInfo[position].copy(isSelected = isChecked)
+                        prev.copy(myList = currentList.copy(myListInfo = updatedInfo))
+                    }
                 }
             }
         }
