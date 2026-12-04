@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.TypeConverters
 import androidx.room.Update
 import io.github.daisukikaffuchino.han1meviewer.logic.entity.download.HanimeDownloadEntity
 import io.github.daisukikaffuchino.han1meviewer.logic.entity.download.VideoWithCategories
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
  * @time 2023/08/18 018 23:07
  */
 @Dao
+@TypeConverters(HanimeDownloadEntity.StateTypeConverter::class)
 abstract class HanimeDownloadDao {
     /**
      * 获取所有未下载完成的任务
@@ -62,7 +64,7 @@ abstract class HanimeDownloadDao {
     @Query("DELETE FROM HanimeDownloadEntity WHERE (`videoCode` = :videoCode)")
     abstract suspend fun delete(videoCode: String)
 
-    @Query("UPDATE HanimeDownloadEntity SET `state` = ${DownloadState.Mask.PAUSED}")
+    @Query("UPDATE HanimeDownloadEntity SET `state` = ${DownloadState.Mask.PAUSED} WHERE `state` != ${DownloadState.Mask.FINISHED}")
     abstract suspend fun pauseAll()
 
     @Delete
@@ -79,6 +81,37 @@ abstract class HanimeDownloadDao {
 
     @Update(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun update(entity: HanimeDownloadEntity): Int
+
+    @Query(
+        "UPDATE HanimeDownloadEntity SET downloadedLength = :downloadedLength, state = :stateMask " +
+            "WHERE videoCode = :videoCode AND quality = :quality"
+    )
+    abstract suspend fun updateProgressAndState(
+        videoCode: String,
+        quality: String,
+        downloadedLength: Long,
+        stateMask: Int,
+    ): Int
+
+    @Query(
+        "UPDATE HanimeDownloadEntity SET state = :stateMask " +
+            "WHERE videoCode = :videoCode AND quality = :quality AND state != ${DownloadState.Mask.FINISHED}"
+    )
+    abstract suspend fun updateUnfinishedState(
+        videoCode: String,
+        quality: String,
+        stateMask: Int,
+    ): Int
+
+    @Query(
+        "UPDATE HanimeDownloadEntity SET coverUri = :coverUri " +
+            "WHERE videoCode = :videoCode AND quality = :quality"
+    )
+    abstract suspend fun updateCoverUri(
+        videoCode: String,
+        quality: String,
+        coverUri: String,
+    ): Int
 
     @Query("SELECT * FROM HanimeDownloadEntity WHERE (`videoCode` = :videoCode AND `quality` = :quality) LIMIT 1")
     abstract suspend fun find(videoCode: String, quality: String): HanimeDownloadEntity?

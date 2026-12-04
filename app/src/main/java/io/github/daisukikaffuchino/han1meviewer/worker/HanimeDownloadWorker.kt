@@ -39,6 +39,7 @@ import io.github.daisukikaffuchino.utils.saveTo
 import io.github.daisukikaffuchino.utils.SonnerToast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -179,8 +180,11 @@ class HanimeDownloadWorker(
 
     private val downloadId = Random.nextInt()
 
-    private val mainScope = CoroutineScope(Dispatchers.Main.immediate)
-    private val dbScope = CoroutineScope(Dispatchers.IO)
+    private suspend fun showToast(block: () -> Unit) {
+        withContext(NonCancellable + Dispatchers.Main.immediate) {
+            block()
+        }
+    }
 
     override suspend fun doWork(): Result {
         if (fastPathCancel) return Result.success()
@@ -230,7 +234,7 @@ class HanimeDownloadWorker(
                 }
                 LogUtil.e(TAG, "下载失败，准备清理残留文件：$videoCode", e)
                 if (file.exists() && file.length() == 0L) {
-                    dbScope.launch {
+                    runCatching {
                         HFileManager.getDownloadVideoFolder(context, videoCode).deleteRecursively()
                     }
                 }
@@ -300,7 +304,7 @@ class HanimeDownloadWorker(
                             LogUtil.d(TAG, "entity is null, create new raf failed")
                             val reason = context.getString(R.string.download_error_file_info)
                             showFailureNotification(reason)
-                            mainScope.launch {
+                            showToast {
                                 SonnerToast.error(
                                     context.getString(R.string.download_task_failed_s_reason_s, hanimeName, reason)
                                 )
@@ -310,16 +314,23 @@ class HanimeDownloadWorker(
                 }
             } catch (e: Exception) {
                 if (e.isRetryableNetworkError() && runAttemptCount < MAX_WORK_RETRY_COUNT) {
-                    DatabaseRepo.HanimeDownload.find(videoCode, quality)?.let {
-                        DatabaseRepo.HanimeDownload.update(it.copy(state = DownloadState.Queued))
-                    }
+                    DatabaseRepo.HanimeDownload.updateUnfinishedState(
+                        videoCode = videoCode,
+                        quality = quality,
+                        state = DownloadState.Queued,
+                    )
                     return@withContext Result.retry()
                 }
                 throw e
             }
 
             if (entity.downloadedLength >= entity.length && entity.length > 0) {
-                DatabaseRepo.HanimeDownload.update(entity.copy(state = DownloadState.Finished))
+                DatabaseRepo.HanimeDownload.updateProgressAndState(
+                    videoCode = videoCode,
+                    quality = quality,
+                    downloadedLength = entity.downloadedLength,
+                    state = DownloadState.Finished,
+                )
                 showSuccessNotification()
                 return@withContext Result.success(
                     workDataOf(DownloadState.STATE to DownloadState.Finished.mask)
@@ -328,15 +339,22 @@ class HanimeDownloadWorker(
 
             if (entity.downloadedLength < 0 || entity.downloadedLength > entity.length) {
                 entity = entity.copy(downloadedLength = 0, state = DownloadState.Queued)
-                DatabaseRepo.HanimeDownload.update(entity)
+                DatabaseRepo.HanimeDownload.updateProgressAndState(
+                    videoCode = videoCode,
+                    quality = quality,
+                    downloadedLength = 0L,
+                    state = DownloadState.Queued,
+                )
             }
 
             if (entity.coverUri == null) {
                 updateCoverImage(entity)
             }
             if (isInWaitingQueue) {
-                DatabaseRepo.HanimeDownload.update(
-                    entity.copy(state = DownloadState.Queued)
+                DatabaseRepo.HanimeDownload.updateUnfinishedState(
+                    videoCode = videoCode,
+                    quality = quality,
+                    state = DownloadState.Queued,
                 )
                 return@withContext Result.success()
             }
@@ -382,7 +400,7 @@ class HanimeDownloadWorker(
                     if (!canWrite) {
                         val reason = response.toDownloadErrorMessage(requestNeedRange)
                         showFailureNotification(reason)
-                        mainScope.launch {
+                        showToast {
                             SonnerToast.error(context.getString(R.string.download_task_failed_s_reason_s, hanimeName, reason))
                         }
                         result = Result.failure(workDataOf(DownloadState.STATE to DownloadState.Failed.mask))
@@ -407,10 +425,11 @@ class HanimeDownloadWorker(
                                 val progress = (downloadedLength * 100 / entity.length).coerceAtMost(100)
                                 setProgress(workDataOf(PROGRESS to progress.toInt()))
                                 updateDownloadNotification(progress.toInt())
-                                DatabaseRepo.HanimeDownload.update(
-                                    entity.copy(downloadedLength = downloadedLength,
-                                        state = DownloadState.Downloading
-                                    )
+                                DatabaseRepo.HanimeDownload.updateProgressAndState(
+                                    videoCode = videoCode,
+                                    quality = quality,
+                                    downloadedLength = downloadedLength,
+                                    state = DownloadState.Downloading,
                                 )
                                 delayTime = System.currentTimeMillis()
                             }
@@ -445,14 +464,14 @@ class HanimeDownloadWorker(
             } catch (e: Exception) {
                 result = if (e is CancellationException || e.isStoppedCancellation()) {
                     cancelDownloadNotification()
-                    mainScope.launch { SonnerToast.info(R.string.download_error_cancelled) }
+                    showToast { SonnerToast.info(R.string.download_error_cancelled) }
                     Result.success(
                         workDataOf(DownloadState.STATE to DownloadState.Paused.mask)
                     )
                 } else if (e.isRetryableNetworkError() && runAttemptCount < MAX_WORK_RETRY_COUNT) {
                     val reason = e.toDownloadErrorMessage()
                     showRetryNotification(reason)
-                    mainScope.launch {
+                    showToast {
                         SonnerToast.warning(context.getString(R.string.download_task_retrying_s_reason_s, hanimeName, reason))
                     }
                     shouldRetry = true
@@ -461,7 +480,7 @@ class HanimeDownloadWorker(
                     val reason = e.toDownloadErrorMessage()
                     showFailureNotification(reason)
                     LogUtil.e(TAG, "下载任务失败：${entity.videoCode}", e)
-                    mainScope.launch {
+                    showToast {
                         SonnerToast.error(context.getString(R.string.download_task_failed_s_reason_s, hanimeName, reason))
                     }
                     Result.failure(
@@ -469,15 +488,25 @@ class HanimeDownloadWorker(
                     )
                 }
             } finally {
-                val state = DownloadState.from(
-                    result.outputData.getInt(DownloadState.STATE, DownloadState.Unknown.mask)
-                )
-                DatabaseRepo.HanimeDownload.update(
-                    entity.copy(
-                        state = if (shouldRetry) DownloadState.Queued else state,
-                        downloadedLength = downloadedLength
+                val finalState = if (shouldRetry) {
+                    DownloadState.Queued
+                } else {
+                    DownloadState.from(
+                        result.outputData.getInt(DownloadState.STATE, DownloadState.Unknown.mask)
                     )
-                )
+                }
+                withContext(NonCancellable) {
+                    runCatching {
+                        DatabaseRepo.HanimeDownload.updateProgressAndState(
+                            videoCode = videoCode,
+                            quality = quality,
+                            downloadedLength = downloadedLength,
+                            state = finalState,
+                        )
+                    }.onFailure { e ->
+                        LogUtil.e(TAG, "保存下载最终状态失败：$videoCode", e)
+                    }
+                }
                 raf?.closeQuietly()
                 safChannel?.closeQuietly()
                 safPfd?.closeQuietly()
@@ -550,20 +579,25 @@ class HanimeDownloadWorker(
 
     private fun CoroutineScope.updateCoverImage(entity: HanimeDownloadEntity) {
         launch {
-            val imgRes = HImageLoader.execute(entity.coverUrl)
-            val drawable = imgRes.image?.asDrawable(context.resources)
-            val (os, uri) = SafFileManager.openOutputStreamForCover(
-                context, entity.videoCode, entity.title
-            )
-            val isSuccess = os?.use { out -> drawable?.saveTo(out) == true } ?: false
-            if (isSuccess && uri != null) {
-                val coverUriStr = uri.toString()
-                withContext(Dispatchers.IO) {
-                    DatabaseRepo.HanimeDownload.update(
-                        entity.copy(coverUri = coverUriStr)
+            runCatching {
+                val imgRes = HImageLoader.execute(entity.coverUrl)
+                val drawable = imgRes.image?.asDrawable(context.resources)
+                val (os, uri) = SafFileManager.openOutputStreamForCover(
+                    context, entity.videoCode, entity.title
+                )
+                val isSuccess = os?.use { out -> drawable?.saveTo(out) == true } ?: false
+                if (isSuccess && uri != null) {
+                    val coverUriStr = uri.toString()
+                    DatabaseRepo.HanimeDownload.updateCoverUri(
+                        videoCode = entity.videoCode,
+                        quality = entity.quality,
+                        coverUri = coverUriStr,
                     )
+                    entity.coverUri = coverUriStr
                 }
-                entity.coverUri = coverUriStr
+            }.onFailure { e ->
+                if (e is CancellationException) throw e
+                LogUtil.w(TAG, "下载封面失败：${entity.videoCode}", e)
             }
         }
     }
@@ -607,18 +641,6 @@ class HanimeDownloadWorker(
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentText(context.getString(R.string.download_completed_s, hanimeName))
-                .build()
-        )
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun showFileExistsFailureNotification(fileName: String) {
-        notificationManager.notify(
-            downloadId, NotificationCompat.Builder(context, DOWNLOAD_NOTIFICATION_CHANNEL)
-                .setSmallIcon(R.drawable.ic_cancel_circle)
-                .setContentTitle(context.getString(R.string.this_data_exists))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setContentText(context.getString(R.string.download_failed_s_exists, fileName))
                 .build()
         )
     }
