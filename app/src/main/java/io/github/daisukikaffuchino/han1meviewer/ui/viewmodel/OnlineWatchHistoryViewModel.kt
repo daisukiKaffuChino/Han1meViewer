@@ -3,13 +3,13 @@ package io.github.daisukikaffuchino.han1meviewer.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
-import io.github.daisukikaffuchino.han1meviewer.logic.NetworkRepo
+import io.github.daisukikaffuchino.han1meviewer.logic.repository.MyListRepository
 import io.github.daisukikaffuchino.han1meviewer.logic.exception.NotLoggedInException
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeInfo
 import io.github.daisukikaffuchino.han1meviewer.logic.model.MyListItems
 import io.github.daisukikaffuchino.han1meviewer.logic.model.OnlineWatchHistorySort
-import io.github.daisukikaffuchino.han1meviewer.logic.state.PageLoadingState
-import io.github.daisukikaffuchino.han1meviewer.logic.state.WebsiteState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.PagedUiState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.AppViewModel.csrfToken
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 
 class OnlineWatchHistoryViewModel : ViewModel() {
 
-    private val _state = MutableStateFlow<PageLoadingState<MyListItems<HanimeInfo>>>(PageLoadingState.Loading)
+    private val _state = MutableStateFlow<PagedUiState<MyListItems<HanimeInfo>>>(PagedUiState.Loading)
     val state = _state.asStateFlow()
 
     private val _items = MutableStateFlow(emptyList<HanimeInfo>())
@@ -40,7 +40,7 @@ class OnlineWatchHistoryViewModel : ViewModel() {
     private val _isLoadingMore = MutableStateFlow(false)
     val isLoadingMore = _isLoadingMore.asStateFlow()
 
-    private val _deleteFlow = MutableSharedFlow<WebsiteState<Boolean>>()
+    private val _deleteFlow = MutableSharedFlow<UiState<Boolean>>()
     val deleteFlow = _deleteFlow.asSharedFlow()
 
     private var isRefreshing = true
@@ -67,12 +67,12 @@ class OnlineWatchHistoryViewModel : ViewModel() {
         if (sortChanged) {
             _items.value = emptyList()
         }
-        _state.value = PageLoadingState.Loading
+        _state.value = PagedUiState.Loading
         loadPage(1)
     }
 
     fun loadNextPage() {
-        if (_state.value is PageLoadingState.Loading || _state.value is PageLoadingState.NoMoreData || _isLoadingMore.value) {
+        if (_state.value is PagedUiState.Loading || _state.value is PagedUiState.NoMoreData || _isLoadingMore.value) {
             return
         }
         loadPage(_loadedPageCount.value + 1)
@@ -85,7 +85,7 @@ class OnlineWatchHistoryViewModel : ViewModel() {
         _isLoadingMore.value = false
         _loadedPageCount.value = 0
         _totalPages.value = 1
-        _state.value = PageLoadingState.Loading
+        _state.value = PagedUiState.Loading
         _items.value = emptyList()
         loadPage(page)
     }
@@ -99,15 +99,15 @@ class OnlineWatchHistoryViewModel : ViewModel() {
         _isLoadingMore.value = !isRefreshing && _items.value.isNotEmpty()
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            NetworkRepo.getOnlineWatchHistories(userId, _selectedSort.value, page).collect { pageState ->
+            MyListRepository.getOnlineWatchHistories(userId, _selectedSort.value, page).collect { pageState ->
                 _state.value = pageState
                 _items.update { previousItems ->
                     when (pageState) {
-                        is PageLoadingState.Success -> {
-                            val incoming = pageState.info.hanimeInfo
-                            _totalPages.value = pageState.info.maxPage
+                        is PagedUiState.Success -> {
+                            val incoming = pageState.data.hanimeInfo
+                            _totalPages.value = pageState.data.maxPage
                             if (incoming.isEmpty()) {
-                                _state.value = PageLoadingState.NoMoreData
+                                _state.value = PagedUiState.NoMoreData
                             } else {
                                 _loadedPageCount.value = page
                             }
@@ -118,7 +118,7 @@ class OnlineWatchHistoryViewModel : ViewModel() {
                             (baseItems + incoming).distinctBy(HanimeInfo::videoCode)
                         }
 
-                        is PageLoadingState.Loading -> previousItems
+                        is PagedUiState.Loading -> previousItems
 
                         else -> {
                             isManualRefreshing = false
@@ -142,7 +142,7 @@ class OnlineWatchHistoryViewModel : ViewModel() {
         _loadedPageCount.value = 0
         _totalPages.value = 1
         _isLoadingMore.value = false
-        _state.value = PageLoadingState.Error(
+        _state.value = PagedUiState.Error(
             NotLoggedInException()
         )
     }
@@ -155,21 +155,22 @@ class OnlineWatchHistoryViewModel : ViewModel() {
         val position = _items.value.indexOfFirst { it.videoCode == item.videoCode }
         if (position < 0) return
         viewModelScope.launch {
-            NetworkRepo.deleteOnlineWatchHistory(
+            MyListRepository.deleteOnlineWatchHistory(
                 videoCode = item.videoCode,
                 position = position,
                 csrfToken = csrfToken,
             ).collect { state ->
                 when (state) {
-                    is WebsiteState.Success -> {
+                    is UiState.Success -> {
                         _items.update { list ->
-                            list.toMutableList().apply { removeAt(state.info) }
+                            list.toMutableList().apply { removeAt(state.data) }
                         }
-                        _deleteFlow.emit(WebsiteState.Success(true))
+                        _deleteFlow.emit(UiState.Success(true))
                     }
 
-                    is WebsiteState.Error -> _deleteFlow.emit(WebsiteState.Error(state.throwable))
-                    WebsiteState.Loading -> _deleteFlow.emit(WebsiteState.Loading)
+                    is UiState.Error -> _deleteFlow.emit(UiState.Error(state.throwable))
+                    UiState.Loading -> _deleteFlow.emit(UiState.Loading)
+                    UiState.Empty -> _deleteFlow.emit(UiState.Empty)
                 }
             }
         }

@@ -1,6 +1,5 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.screen.main
 
-import android.content.Intent
 import android.content.res.Configuration
 import io.github.daisukikaffuchino.utils.LogUtil
 import androidx.compose.foundation.background
@@ -39,29 +38,28 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.HCacheManager
-import io.github.daisukikaffuchino.han1meviewer.logic.exception.CloudflareBlockedException
-import io.github.daisukikaffuchino.han1meviewer.logic.state.PageState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.HanimeErrorKind
+import io.github.daisukikaffuchino.han1meviewer.logic.state.PagedUiState
 import io.github.daisukikaffuchino.han1meviewer.ui.activity.MainActivity
 import io.github.daisukikaffuchino.han1meviewer.ui.component.UsageNoticeDialog
 import io.github.daisukikaffuchino.han1meviewer.ui.component.HapticTextButton as TextButton
 import io.github.daisukikaffuchino.han1meviewer.ui.component.ConfirmDialog
 import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.HomeRoute
+import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.AppNavigator
 import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.MainDrawerDestination
 import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.TopNavigation
 import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.VideoRoute
-import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.handleMainIntent
 import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.navigateDrawerDestination
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.home.homepage.HomePageViewModel
 import io.github.daisukikaffuchino.han1meviewer.videoUrlRegex
 import io.github.daisukikaffuchino.utils.SonnerToast
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 @Composable
 fun MainActivityContent(
     activity: MainActivity,
     viewModel: HomePageViewModel,
-    pendingNavigationRequests: Flow<Intent>,
+    navigator: AppNavigator,
     showAuthGuard: Boolean,
     showSiteSwitchConfirm: Boolean,
     logoutDialogCloseCurrentPage: Boolean?,
@@ -75,7 +73,7 @@ fun MainActivityContent(
     onConfirmLogout: () -> Unit,
     onOpenClipboardVideo: (String) -> Unit,
 ) {
-    val backStack = viewModel.mainBackStack
+    val backStack = navigator.backStack
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
@@ -107,16 +105,16 @@ fun MainActivityContent(
     val isLoggedIn by SettingsRepository.loginStateFlow.collectAsStateWithLifecycle()
     val checkInEnabled by SettingsRepository.checkInEnabledFlow.collectAsStateWithLifecycle()
     val headerAvatarUrl = if (isLoggedIn) {
-        (homeState as? PageState.Success)?.info?.page?.avatarUrl
+        (homeState as? PagedUiState.Success)?.data?.page?.avatarUrl
     } else {
         null
     }
     val headerUsername = if (isLoggedIn) {
-        (homeState as? PageState.Success)?.info?.page?.username
+        (homeState as? PagedUiState.Success)?.data?.page?.username
     } else {
         null
     }
-    val headerIsLoading = isLoggedIn && homeState is PageState.Loading
+    val headerIsLoading = isLoggedIn && homeState is PagedUiState.Loading
     val currentRoute = backStack.currentKey
     val previousRoute = backStack.backStack.getOrNull(backStack.backStack.lastIndex - 1)
     val selectedDrawerDestination = MainDrawerDestination.fromRoute(backStack.topLevelKey)
@@ -144,20 +142,14 @@ fun MainActivityContent(
             }
         }
     }
-    LaunchedEffect(Unit) {
-        pendingNavigationRequests.collect { intent ->
-            backStack.handleMainIntent(intent)
-        }
-    }
     LaunchedEffect(viewModel) {
-        viewModel.sessionExpiredMessage.collect { event ->
-            event.message?.let(SonnerToast::error) ?: SonnerToast.error(event.fallbackResId)
+        viewModel.sessionExpiredEvent.collect {
+            SonnerToast.error(R.string.login_state_expired)
         }
     }
     LaunchedEffect(homeState) {
-        if (homeState is PageState.Error) {
-            val throwable = (homeState as PageState.Error).throwable
-            if (throwable is CloudflareBlockedException) {
+        (homeState as? PagedUiState.Error)?.let { errorState ->
+            if (errorState.error.kind == HanimeErrorKind.CloudflareChallenge) {
                 LogUtil.e("error", "被屏蔽时的处理")
             }
         }
@@ -198,7 +190,6 @@ fun MainActivityContent(
             if (handled) {
                 scope.launch { drawerState.close() }
             }
-            handled
         },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {

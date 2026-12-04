@@ -89,7 +89,7 @@ data class HanimeDownloadEntity(
      * 下载进度
      */
     @get:IntRange(from = 0, to = 100)
-    val progress get() = (downloadedLength * 100 / length).toInt()
+    val progress get() = if (length <= 0L) 0 else (downloadedLength * 100 / length).toInt().coerceIn(0, 100)
 
     val isDownloading get() = state == DownloadState.Downloading
 

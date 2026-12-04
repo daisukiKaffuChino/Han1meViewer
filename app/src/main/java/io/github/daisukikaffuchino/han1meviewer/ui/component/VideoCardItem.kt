@@ -325,7 +325,7 @@ fun VideoCardItem(
                         text = { Text("搜索该作者所有作品") },
                         onClick = {
                             showContextMenu = false
-                            (context as? MainActivity)?.mainBackStack?.add(
+                            (context as? MainActivity)?.navigator?.backStack?.add(
                                 SearchRoute(query = currentArtist)
                             )
                         },

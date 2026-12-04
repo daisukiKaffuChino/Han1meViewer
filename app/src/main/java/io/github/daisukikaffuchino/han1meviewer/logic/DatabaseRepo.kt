@@ -14,6 +14,7 @@ import io.github.daisukikaffuchino.han1meviewer.logic.entity.WatchHistoryEntity
 import io.github.daisukikaffuchino.han1meviewer.logic.entity.download.DownloadGroupEntity
 import io.github.daisukikaffuchino.han1meviewer.logic.entity.download.HanimeDownloadEntity
 import io.github.daisukikaffuchino.han1meviewer.logic.model.SearchOption
+import io.github.daisukikaffuchino.han1meviewer.logic.state.DownloadState
 import io.github.daisukikaffuchino.utils.applicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -247,6 +248,25 @@ object DatabaseRepo {
 
         suspend fun update(entity: HanimeDownloadEntity) =
             hanimeDownloadDao.update(entity)
+
+        suspend fun updateProgressAndState(
+            videoCode: String,
+            quality: String,
+            downloadedLength: Long,
+            state: DownloadState,
+        ) = hanimeDownloadDao.updateProgressAndState(videoCode, quality, downloadedLength, state.mask)
+
+        suspend fun updateUnfinishedState(
+            videoCode: String,
+            quality: String,
+            state: DownloadState,
+        ) = hanimeDownloadDao.updateUnfinishedState(videoCode, quality, state.mask)
+
+        suspend fun updateCoverUri(
+            videoCode: String,
+            quality: String,
+            coverUri: String,
+        ) = hanimeDownloadDao.updateCoverUri(videoCode, quality, coverUri)
 
         suspend fun find(videoCode: String, quality: String) =
             hanimeDownloadDao.find(videoCode, quality)

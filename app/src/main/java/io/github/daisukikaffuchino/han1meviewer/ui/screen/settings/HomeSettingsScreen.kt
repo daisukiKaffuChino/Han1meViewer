@@ -17,7 +17,7 @@ import io.github.daisukikaffuchino.han1meviewer.HorizontalCardCountConfig
 import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.SearchGridColumnsConfig
 import io.github.daisukikaffuchino.han1meviewer.ui.component.ChoiceDialog
-import io.github.daisukikaffuchino.han1meviewer.ui.component.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyColumn
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.ComponentPreview
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.settings.dialog.HomeCategoryLayoutDialog
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.settings.dialog.HorizontalCardCountDialog
@@ -189,7 +189,6 @@ fun HomeSettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .animateContentSize(),
-        enableItemAnimation = false,
         contentPadding = PaddingValues(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(HanimeDefaults.Spacing.small),
     ) {

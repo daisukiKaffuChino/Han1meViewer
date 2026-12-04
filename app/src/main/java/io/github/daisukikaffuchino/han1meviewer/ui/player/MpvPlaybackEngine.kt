@@ -300,7 +300,12 @@ class MpvPlaybackEngine(
 
     private fun closeCurrentFile() {
         currentPfd?.close()
-        detachedFd?.let { runCatching { ParcelFileDescriptor.adoptFd(it).close() } }
+        detachedFd?.let {
+            try {
+                ParcelFileDescriptor.adoptFd(it).close()
+            } catch (_: Throwable) {
+            }
+        }
         currentPfd = null
         detachedFd = null
     }

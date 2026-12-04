@@ -73,8 +73,8 @@ import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import io.github.daisukikaffuchino.han1meviewer.logic.entity.WatchHistoryEntity
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeInfo
 import io.github.daisukikaffuchino.han1meviewer.logic.model.OnlineWatchHistorySort
-import io.github.daisukikaffuchino.han1meviewer.logic.state.PageLoadingState
-import io.github.daisukikaffuchino.han1meviewer.logic.state.WebsiteState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.PagedUiState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
 import io.github.daisukikaffuchino.han1meviewer.ui.component.CardContainerSurface
 import io.github.daisukikaffuchino.han1meviewer.ui.component.ConfirmDialog
 import io.github.daisukikaffuchino.han1meviewer.ui.component.FilledIconButton
@@ -85,8 +85,10 @@ import io.github.daisukikaffuchino.han1meviewer.ui.component.VideoCardItem
 import io.github.daisukikaffuchino.han1meviewer.ui.component.appbar.HanimeScaffold
 import io.github.daisukikaffuchino.han1meviewer.ui.component.content.EmptyContent
 import io.github.daisukikaffuchino.han1meviewer.ui.component.content.ErrorContent
-import io.github.daisukikaffuchino.han1meviewer.ui.component.lazy.LazyColumn
-import io.github.daisukikaffuchino.han1meviewer.ui.component.lazy.LazyVerticalGrid
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.ComponentPreview
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.fakeHomePageVideos
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.rememberVideoGridColumns
@@ -108,13 +110,13 @@ import java.util.Locale
 fun WatchHistoryTabScreen(
     localHistoriesFlow: Flow<List<WatchHistoryEntity>>,
     onlineItems: StateFlow<List<HanimeInfo>>,
-    onlineState: StateFlow<PageLoadingState<*>>,
+    onlineState: StateFlow<PagedUiState<*>>,
     onlineSort: StateFlow<OnlineWatchHistorySort>,
     onlineLoadedPageCount: StateFlow<Int>,
     onlineTotalPages: StateFlow<Int>,
     onlineIsLoadingMore: StateFlow<Boolean>,
     onlineRefreshing: () -> Boolean,
-    onlineDeleteStateFlow: SharedFlow<WebsiteState<Boolean>>,
+    onlineDeleteStateFlow: SharedFlow<UiState<Boolean>>,
     onBack: () -> Unit,
     onOpenLocalVideo: (WatchHistoryEntity) -> Unit,
     onDeleteLocalHistory: (WatchHistoryEntity) -> Unit,
@@ -139,7 +141,7 @@ fun WatchHistoryTabScreen(
     var showDeleteAllLocalDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(pagerState.currentPage) {
-        if (pagerState.currentPage == 1 && currentOnlineItems.isEmpty() && currentOnlineLoadedPageCount == 0 && currentOnlineState is PageLoadingState.Loading) {
+        if (pagerState.currentPage == 1 && currentOnlineItems.isEmpty() && currentOnlineLoadedPageCount == 0 && currentOnlineState is PagedUiState.Loading) {
             onRefreshOnline(currentOnlineSort)
         }
     }
@@ -322,13 +324,13 @@ private fun rememberWatchHistoryFabVisibility(
 @Composable
 private fun OnlineWatchHistoryScreen(
     items: List<HanimeInfo>,
-    state: PageLoadingState<*>,
+    state: PagedUiState<*>,
     sort: OnlineWatchHistorySort,
     loadedPageCount: Int,
     totalPages: Int,
     isLoadingMore: Boolean,
     refreshing: Boolean,
-    deleteStateFlow: SharedFlow<WebsiteState<Boolean>>,
+    deleteStateFlow: SharedFlow<UiState<Boolean>>,
     onOpenVideo: (HanimeInfo) -> Unit,
     onDeleteVideo: (HanimeInfo) -> Unit,
     onRefresh: (OnlineWatchHistorySort) -> Unit,
@@ -347,9 +349,10 @@ private fun OnlineWatchHistoryScreen(
     LaunchedEffect(deleteStateFlow, deleteFailedText, deleteSuccessText) {
         deleteStateFlow.collect { deleteState ->
             when (deleteState) {
-                is WebsiteState.Error -> snackbarHostState.showSnackbar(message = deleteFailedText)
-                is WebsiteState.Success -> snackbarHostState.showSnackbar(message = deleteSuccessText)
-                WebsiteState.Loading -> Unit
+                is UiState.Error -> snackbarHostState.showSnackbar(message = deleteFailedText)
+                is UiState.Success -> snackbarHostState.showSnackbar(message = deleteSuccessText)
+                UiState.Loading -> Unit
+                UiState.Empty -> Unit
             }
         }
     }
@@ -359,9 +362,9 @@ private fun OnlineWatchHistoryScreen(
             searchPagination ||
             items.isEmpty() ||
             isLoadingMore ||
-            state is PageLoadingState.Loading ||
-            state is PageLoadingState.NoMoreData ||
-            state is PageLoadingState.Error
+            state is PagedUiState.Loading ||
+            state is PagedUiState.NoMoreData ||
+            state is PagedUiState.Error
         ) {
             return@LaunchedEffect
         }
@@ -426,9 +429,9 @@ private fun OnlineWatchHistoryScreen(
             }
         ) {
             PageContent(
-                isLoading = state is PageLoadingState.Loading && items.isEmpty(),
-                isError = state is PageLoadingState.Error,
-                isEmpty = state is PageLoadingState.NoMoreData && items.isEmpty(),
+                isLoading = state is PagedUiState.Loading && items.isEmpty(),
+                isError = state is PagedUiState.Error,
+                isEmpty = state is PagedUiState.NoMoreData && items.isEmpty(),
                 onRetry = { onRefresh(sort) },
                 error = {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -504,7 +507,7 @@ private fun OnlineWatchHistoryGrid(
     items: List<HanimeInfo>,
     gridState: LazyGridState,
     loadedPageCount: Int,
-    state: PageLoadingState<*>,
+    state: PagedUiState<*>,
     isLoadingMore: Boolean,
     snackbarHostState: androidx.compose.material3.SnackbarHostState,
     onOpenVideo: (HanimeInfo) -> Unit,
@@ -526,7 +529,6 @@ private fun OnlineWatchHistoryGrid(
             ),
             horizontalArrangement = Arrangement.spacedBy(SpacingNormal),
             verticalArrangement = Arrangement.spacedBy(SpacingNormal),
-            enableItemAnimation = false,
         ) {
             item(
                 key = "online_history_count",

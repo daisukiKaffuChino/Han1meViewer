@@ -68,7 +68,7 @@ fun MainActivityScaffold(
     onAvatarClick: () -> Unit,
     onAvatarLongClick: () -> Unit,
     onSwitchSiteClick: () -> Unit,
-    onDrawerItemSelected: (MainDrawerDestination) -> Boolean,
+    onDrawerItemSelected: (MainDrawerDestination) -> Unit,
     content: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -161,7 +161,7 @@ private fun MainDrawerContent(
     onAvatarClick: () -> Unit,
     onAvatarLongClick: () -> Unit,
     onSwitchSiteClick: () -> Unit,
-    onDrawerItemSelected: (MainDrawerDestination) -> Boolean,
+    onDrawerItemSelected: (MainDrawerDestination) -> Unit,
 ) {
     MainDrawerHeader(
         avatarUrl = avatarUrl,
@@ -193,7 +193,7 @@ private fun MainDrawerContent(
                 MainDrawerDestination.Subscription,
             ),
             selectedDestination = selectedDestination,
-            onItemClick = { onDrawerItemSelected(it) },
+            onItemClick = onDrawerItemSelected,
         )
         MainDrawerSection(
             titleRes = R.string.video,
@@ -202,7 +202,7 @@ private fun MainDrawerContent(
                 MainDrawerDestination.Download,
             ),
             selectedDestination = selectedDestination,
-            onItemClick = { onDrawerItemSelected(it) },
+            onItemClick = onDrawerItemSelected,
         )
         Spacer(modifier = Modifier.height(16.dp))
     }
@@ -243,7 +243,7 @@ private fun MainDrawerBody(
 @Composable
 private fun MainDrawerPrimaryItems(
     selectedDestination: MainDrawerDestination?,
-    onDrawerItemSelected: (MainDrawerDestination) -> Boolean,
+    onDrawerItemSelected: (MainDrawerDestination) -> Unit,
     checkInEnabled: Boolean,
 ) {
     val view = LocalView.current
@@ -331,7 +331,7 @@ private fun MainActivityScaffoldPreview() {
             onAvatarClick = {},
             onAvatarLongClick = {},
             onSwitchSiteClick = {},
-            onDrawerItemSelected = { true },
+            onDrawerItemSelected = {},
         ) {
             Box(
                 modifier = Modifier

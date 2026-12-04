@@ -7,9 +7,10 @@ import io.github.daisukikaffuchino.han1meviewer.logic.model.ListsExport
 import io.github.daisukikaffuchino.han1meviewer.logic.model.MyListType
 import io.github.daisukikaffuchino.han1meviewer.logic.model.PlaylistExport
 import io.github.daisukikaffuchino.han1meviewer.logic.model.Playlists
-import io.github.daisukikaffuchino.han1meviewer.logic.state.PageLoadingState
-import io.github.daisukikaffuchino.han1meviewer.logic.state.VideoLoadingState
-import io.github.daisukikaffuchino.han1meviewer.logic.state.WebsiteState
+import io.github.daisukikaffuchino.han1meviewer.logic.repository.MyListRepository
+import io.github.daisukikaffuchino.han1meviewer.logic.repository.VideoRepository
+import io.github.daisukikaffuchino.han1meviewer.logic.state.PagedUiState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
@@ -58,7 +59,7 @@ object OnlineListsBackup {
 
         data.watchLater.forEachIndexed { index, item ->
             awaitWebsiteSuccess(
-                NetworkRepo.addToMyList(
+                MyListRepository.addToMyList(
                     listCode = "save",
                     videoCode = item.videoCode,
                     isChecked = true,
@@ -69,7 +70,7 @@ object OnlineListsBackup {
         }
         data.favorites.forEach { item ->
             awaitWebsiteSuccess(
-                NetworkRepo.addToMyFavVideo(
+                MyListRepository.addToMyFavVideo(
                     videoCode = item.videoCode,
                     likeStatus = false,
                     currentUserId = userId,
@@ -86,7 +87,7 @@ object OnlineListsBackup {
                 ?: existingPlaylists[playlist.title]
             if (listCode == null) {
                 awaitWebsiteSuccess(
-                    NetworkRepo.createPlaylist(
+                    MyListRepository.createPlaylist(
                         EMPTY_STRING,
                         playlist.title,
                         playlist.desc,
@@ -105,7 +106,7 @@ object OnlineListsBackup {
             }
             playlist.items.forEachIndexed { index, item ->
                 awaitWebsiteSuccess(
-                    NetworkRepo.addToMyList(
+                    MyListRepository.addToMyList(
                         listCode = listCode,
                         videoCode = item.videoCode,
                         isChecked = true,
@@ -134,18 +135,19 @@ object OnlineListsBackup {
         val result = mutableListOf<ListItemExport>()
         var page = 1
         while (true) {
-            val state = NetworkRepo.getMyListItems(userId, type, page)
-                .first { it !is PageLoadingState.Loading }
+            val state = MyListRepository.getMyListItems(userId, type, page)
+                .first { it !is PagedUiState.Loading }
             when (state) {
-                is PageLoadingState.Success -> {
-                    if (state.info.hanimeInfo.isEmpty()) return result
-                    result += state.info.hanimeInfo.map { it.toListItemExport() }
+                is PagedUiState.Success -> {
+                    if (state.data.hanimeInfo.isEmpty()) return result
+                    result += state.data.hanimeInfo.map { it.toListItemExport() }
                     page++
                 }
 
-                is PageLoadingState.Error -> throw state.throwable
-                is PageLoadingState.NoMoreData -> return result
-                is PageLoadingState.Loading -> return result
+                is PagedUiState.Error -> throw state.throwable
+                is PagedUiState.NoMoreData -> return result
+                is PagedUiState.Empty -> return result
+                is PagedUiState.Loading -> return result
             }
         }
     }
@@ -154,17 +156,18 @@ object OnlineListsBackup {
         val result = mutableListOf<Playlists.Playlist>()
         var page = 1
         while (true) {
-            val state = NetworkRepo.getPlaylists(page, userId)
-                .first { it !is WebsiteState.Loading }
+            val state = MyListRepository.getPlaylists(page, userId)
+                .first { it !is UiState.Loading }
             when (state) {
-                is WebsiteState.Success -> {
-                    if (state.info.playlists.isEmpty()) return result
-                    result += state.info.playlists
+                is UiState.Success -> {
+                    if (state.data.playlists.isEmpty()) return result
+                    result += state.data.playlists
                     page++
                 }
 
-                is WebsiteState.Error -> throw state.throwable
-                is WebsiteState.Loading -> return result
+                is UiState.Error -> throw state.throwable
+                is UiState.Empty -> return result
+                is UiState.Loading -> return result
             }
         }
     }
@@ -176,42 +179,44 @@ object OnlineListsBackup {
         var desc = ""
         var page = 1
         while (true) {
-            val state = NetworkRepo.getMyPlayListItems(page, listCode)
-                .first { it !is PageLoadingState.Loading }
+            val state = MyListRepository.getMyPlayListItems(page, listCode)
+                .first { it !is PagedUiState.Loading }
             when (state) {
-                is PageLoadingState.Success -> {
-                    if (page == 1) desc = state.info.desc.orEmpty()
-                    if (state.info.hanimeInfo.isEmpty()) return result to desc
-                    result += state.info.hanimeInfo.map { it.toListItemExport() }
+                is PagedUiState.Success -> {
+                    if (page == 1) desc = state.data.desc.orEmpty()
+                    if (state.data.hanimeInfo.isEmpty()) return result to desc
+                    result += state.data.hanimeInfo.map { it.toListItemExport() }
                     page++
                 }
 
-                is PageLoadingState.Error -> throw state.throwable
-                is PageLoadingState.NoMoreData -> return result to desc
-                is PageLoadingState.Loading -> return result to desc
+                is PagedUiState.Error -> throw state.throwable
+                is PagedUiState.NoMoreData -> return result to desc
+                is PagedUiState.Empty -> return result to desc
+                is PagedUiState.Loading -> return result to desc
             }
         }
     }
 
     private suspend fun fetchCsrfToken(userId: String): String {
-        val state = NetworkRepo.getPlaylists(1, userId)
-            .first { it !is WebsiteState.Loading }
+        val state = MyListRepository.getPlaylists(1, userId)
+            .first { it !is UiState.Loading }
         return when (state) {
-            is WebsiteState.Success -> state.info.csrfToken ?: error("Missing CSRF token")
-            is WebsiteState.Error -> throw state.throwable
-            is WebsiteState.Loading -> error("Missing CSRF token")
+            is UiState.Success -> state.data.csrfToken ?: error("Missing CSRF token")
+            is UiState.Error -> throw state.throwable
+            is UiState.Empty -> error("Missing CSRF token")
+            is UiState.Loading -> error("Missing CSRF token")
         }
     }
 
     private suspend fun fetchVideoCsrfToken(videoCode: String): String? {
-        val state = NetworkRepo.getHanimeVideo(videoCode)
-            .first { it !is VideoLoadingState.Loading }
+        val state = VideoRepository.getHanimeVideo(videoCode)
+            .first { it !is UiState.Loading }
         return when (state) {
-            is VideoLoadingState.Success -> state.info.csrfToken
+            is UiState.Success -> state.data.csrfToken
             // 失败时返回 null，让调用处的 elvis 兜底 fetchCsrfToken(userId) 生效
-            is VideoLoadingState.Error -> null
-            is VideoLoadingState.Loading -> null
-            is VideoLoadingState.NoContent -> null
+            is UiState.Error -> null
+            is UiState.Loading -> null
+            is UiState.Empty -> null
         }
     }
 
@@ -219,26 +224,27 @@ object OnlineListsBackup {
         videoCode: String,
         playlistTitle: String,
     ): String? {
-        val state = NetworkRepo.getHanimeVideo(videoCode)
-            .first { it !is VideoLoadingState.Loading }
+        val state = VideoRepository.getHanimeVideo(videoCode)
+            .first { it !is UiState.Loading }
         return when (state) {
-            is VideoLoadingState.Success -> state.info.myList?.myListInfo
+            is UiState.Success -> state.data.myList?.myListInfo
                 ?.firstOrNull { it.title == playlistTitle }
                 ?.code
 
             // 失败时返回 null，让调用处的 elvis 链继续走到明确的 error(...) 提示
-            is VideoLoadingState.Error -> null
-            is VideoLoadingState.Loading -> null
-            is VideoLoadingState.NoContent -> null
+            is UiState.Error -> null
+            is UiState.Loading -> null
+            is UiState.Empty -> null
         }
     }
 
-    private suspend fun <T> awaitWebsiteSuccess(flow: Flow<WebsiteState<T>>): T {
-        val state = flow.first { it !is WebsiteState.Loading }
+    private suspend fun <T> awaitWebsiteSuccess(flow: Flow<UiState<T>>): T {
+        val state = flow.first { it !is UiState.Loading }
         return when (state) {
-            is WebsiteState.Success -> state.info
-            is WebsiteState.Error -> throw state.throwable
-            is WebsiteState.Loading -> error("Unexpected loading state")
+            is UiState.Success -> state.data
+            is UiState.Error -> throw state.throwable
+            is UiState.Empty -> error("Unexpected empty state")
+            is UiState.Loading -> error("Unexpected loading state")
         }
     }
 

@@ -23,14 +23,16 @@ import androidx.compose.ui.unit.dp
 import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import io.github.daisukikaffuchino.han1meviewer.logic.model.Playlists
-import io.github.daisukikaffuchino.han1meviewer.logic.state.PageLoadingState
-import io.github.daisukikaffuchino.han1meviewer.logic.state.WebsiteState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.PagedUiState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
 import io.github.daisukikaffuchino.han1meviewer.ui.component.LoadMoreFooter
 import io.github.daisukikaffuchino.han1meviewer.ui.component.PageContent
+import io.github.daisukikaffuchino.han1meviewer.ui.component.toUiMessage
 import io.github.daisukikaffuchino.han1meviewer.ui.component.PaginationPager
 import io.github.daisukikaffuchino.han1meviewer.ui.component.content.EmptyContent
 import io.github.daisukikaffuchino.han1meviewer.ui.component.content.ErrorContent
-import io.github.daisukikaffuchino.han1meviewer.ui.component.lazy.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.getColumnCount
 import kotlinx.coroutines.launch
 
@@ -48,7 +50,7 @@ import kotlinx.coroutines.launch
 fun PlaylistContent(
     uiState: PlaylistUiState,
     onEvent: (PlaylistEvent) -> Unit,
-    rawState: WebsiteState<Playlists>,
+    rawState: UiState<Playlists>,
 ) {
     val gridState = rememberLazyGridState()
     val noMore = uiState.noMorePlaylists
@@ -77,16 +79,16 @@ fun PlaylistContent(
         }
     ) { state ->
         PageContent(
-            isLoading = state is WebsiteState.Loading,
-            isError = state is WebsiteState.Error,
-            isEmpty = state is WebsiteState.Success &&
-                state.info.playlists.isEmpty() && uiState.playlists.isEmpty(),
+            isLoading = state is UiState.Loading,
+            isError = state is UiState.Error,
+            isEmpty = state is UiState.Success &&
+                state.data.playlists.isEmpty() && uiState.playlists.isEmpty(),
             onRetry = { onEvent(PlaylistEvent.OnRefresh) },
             error = {
                 ErrorContent(
                     message = stringResource(
                         R.string.load_failed_with_reason,
-                        (state as WebsiteState.Error).throwable.message.orEmpty(),
+                        (state as UiState.Error).throwable.toUiMessage(),
                     ),
                     onRetry = { onEvent(PlaylistEvent.OnRefresh) },
                 )
@@ -127,9 +129,9 @@ fun PlaylistContent(
                             )
                         } else {
                             LoadMoreFooter(
-                                state = if (uiState.noMorePlaylists) PageLoadingState.NoMoreData
-                                else if (uiState.isLoadingMore) PageLoadingState.Loading
-                                else PageLoadingState.Success(Unit),
+                                state = if (uiState.noMorePlaylists) PagedUiState.NoMoreData
+                                else if (uiState.isLoadingMore) PagedUiState.Loading
+                                else PagedUiState.Success(Unit),
                                 loadedPage = uiState.playlistPage - 1,
                                 isLoadingMore = uiState.isLoadingMore
                             )

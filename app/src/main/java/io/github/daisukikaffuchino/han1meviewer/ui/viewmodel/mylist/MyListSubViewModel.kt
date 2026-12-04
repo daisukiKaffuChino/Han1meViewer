@@ -1,11 +1,11 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.mylist
 
-import io.github.daisukikaffuchino.han1meviewer.logic.NetworkRepo
+import io.github.daisukikaffuchino.han1meviewer.logic.repository.MyListRepository
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeInfo
 import io.github.daisukikaffuchino.han1meviewer.logic.model.MyListItems
 import io.github.daisukikaffuchino.han1meviewer.logic.model.MyListType
-import io.github.daisukikaffuchino.han1meviewer.logic.state.PageLoadingState
-import io.github.daisukikaffuchino.han1meviewer.logic.state.WebsiteState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.PagedUiState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,8 +17,8 @@ abstract class MyListSubViewModel(
     private val scope: CoroutineScope,
 ) {
 
-    protected val itemsStateFlow: MutableStateFlow<PageLoadingState<MyListItems<HanimeInfo>>> =
-        MutableStateFlow(PageLoadingState.Loading)
+    protected val itemsStateFlow: MutableStateFlow<PagedUiState<MyListItems<HanimeInfo>>> =
+        MutableStateFlow(PagedUiState.Loading)
 
     protected val itemsFlow = MutableStateFlow(emptyList<HanimeInfo>())
 
@@ -41,25 +41,25 @@ abstract class MyListSubViewModel(
     ) {
         mutableIsLoadingMore.value = !isRefreshing && itemsFlow.value.isNotEmpty()
         scope.launch {
-            NetworkRepo.getMyListItems(userId, listType, page).collect { state ->
+            MyListRepository.getMyListItems(userId, listType, page).collect { state ->
                 itemsStateFlow.value = state
                 itemsFlow.update { prevList ->
                     when (state) {
-                        is PageLoadingState.Success -> {
-                            onSuccess(state.info)
-                            mutableTotalPages.value = state.info.maxPage
-                            if (state.info.hanimeInfo.isEmpty()) {
-                                itemsStateFlow.update { PageLoadingState.NoMoreData }
+                        is PagedUiState.Success -> {
+                            onSuccess(state.data)
+                            mutableTotalPages.value = state.data.maxPage
+                            if (state.data.hanimeInfo.isEmpty()) {
+                                itemsStateFlow.update { PagedUiState.NoMoreData }
                             } else {
                                 mutableLoadedPageCount.value = page
                             }
                             val baseList = if (isRefreshing) emptyList() else prevList
                             isRefreshing = false
                             mutableIsLoadingMore.value = false
-                            (baseList + state.info.hanimeInfo).distinctBy(HanimeInfo::videoCode)
+                            (baseList + state.data.hanimeInfo).distinctBy(HanimeInfo::videoCode)
                         }
 
-                        is PageLoadingState.Loading -> prevList
+                        is PagedUiState.Loading -> prevList
                         else -> {
                             mutableIsLoadingMore.value = false
                             prevList
@@ -71,11 +71,11 @@ abstract class MyListSubViewModel(
     }
 
     protected fun <T, R> deleteItem(
-        deleteCall: suspend () -> kotlinx.coroutines.flow.Flow<WebsiteState<T>>,
-        emitTo: MutableSharedFlow<WebsiteState<R>>,
+        deleteCall: suspend () -> kotlinx.coroutines.flow.Flow<UiState<T>>,
+        emitTo: MutableSharedFlow<UiState<R>>,
         position: Int,
-        mapState: (WebsiteState<T>) -> WebsiteState<R>,
-        isSuccess: (WebsiteState<T>) -> Boolean = { it is WebsiteState.Success },
+        mapState: (UiState<T>) -> UiState<R>,
+        isSuccess: (UiState<T>) -> Boolean = { it is UiState.Success },
     ) {
         scope.launch {
             deleteCall().collect { deleteState ->
@@ -95,6 +95,6 @@ abstract class MyListSubViewModel(
         mutableLoadedPageCount.value = 0
         mutableTotalPages.value = 1
         itemsFlow.value = emptyList()
-        itemsStateFlow.value = PageLoadingState.Loading
+        itemsStateFlow.value = PagedUiState.Loading
     }
 }

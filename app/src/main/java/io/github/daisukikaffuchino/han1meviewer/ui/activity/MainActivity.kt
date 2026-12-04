@@ -30,6 +30,7 @@ import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.logout
 import io.github.daisukikaffuchino.han1meviewer.ui.bridge.VideoPageHost
 import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.AccountRoute
+import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.AppNavigator
 import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.HanimeScreen
 import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.LoginRoute
 import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.TopLevelBackStack
@@ -38,7 +39,6 @@ import io.github.daisukikaffuchino.han1meviewer.ui.screen.main.MainActivityConte
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.home.homepage.HomePageViewModel
 import io.github.daisukikaffuchino.utils.ActivityManager
 import io.github.daisukikaffuchino.utils.isX86_64Device
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -46,13 +46,11 @@ class MainActivity : BaseActivity() {
 
     val viewModel by viewModels<HomePageViewModel>()
 
-    val mainBackStack: TopLevelBackStack<HanimeScreen>
-        get() = viewModel.mainBackStack
+    val navigator by viewModels<AppNavigator>()
+
+    private val mainBackStack: TopLevelBackStack<HanimeScreen>
+        get() = navigator.backStack
     private var showAuthGuard by mutableStateOf(true)
-    private val pendingNavigationRequests = MutableSharedFlow<Intent>(
-        replay = 1,
-        extraBufferCapacity = 1,
-    )
     private var currentVideoHost: VideoPageHost? = null
     private var showSiteSwitchConfirm by mutableStateOf(false)
     private var logoutDialogCloseCurrentPage by mutableStateOf<Boolean?>(null)
@@ -79,7 +77,7 @@ class MainActivity : BaseActivity() {
             MainActivityContent(
                 activity = this,
                 viewModel = viewModel,
-                pendingNavigationRequests = pendingNavigationRequests,
+                navigator = navigator,
                 showAuthGuard = showAuthGuard,
                 onOpenAccount = { mainBackStack.add(AccountRoute) },
                 showSiteSwitchConfirm = showSiteSwitchConfirm,
@@ -108,12 +106,14 @@ class MainActivity : BaseActivity() {
         val useLock = SettingsRepository.current.useLockScreen
 
         if (useLock && isDeviceSecureCompat(this)) {
+            navigator.onLaunchIntent(intent, canNavigate = false)
             authenticate(
                 this,
                 onSuccess = {
                     hasAuthenticated = true
                     showAuthGuard = false
                     initData()
+                    navigator.consumePendingIntent()
                 },
                 onFailed = {
                     finish()
@@ -123,14 +123,15 @@ class MainActivity : BaseActivity() {
             hasAuthenticated = true
             showAuthGuard = false
             initData()
+            navigator.onLaunchIntent(intent, canNavigate = true)
+            navigator.consumePendingIntent()
         }
-        pendingNavigationRequests.tryEmit(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        pendingNavigationRequests.tryEmit(intent)
+        navigator.onNewIntent(intent, canNavigate = hasAuthenticated)
     }
 
     private fun isDeviceSecureCompat(context: Context): Boolean {

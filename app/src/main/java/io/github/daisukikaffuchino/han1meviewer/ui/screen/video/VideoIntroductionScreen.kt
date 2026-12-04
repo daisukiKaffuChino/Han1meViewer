@@ -81,16 +81,21 @@ import io.github.daisukikaffuchino.han1meviewer.ResolutionLinkMap
 import io.github.daisukikaffuchino.han1meviewer.logic.entity.CheckInRecordEntity
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeInfo
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeVideo
-import io.github.daisukikaffuchino.han1meviewer.logic.state.VideoLoadingState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
 import io.github.daisukikaffuchino.han1meviewer.ui.component.ExpandableRichText
 import io.github.daisukikaffuchino.han1meviewer.ui.component.TagChipGroup
 import io.github.daisukikaffuchino.han1meviewer.ui.component.VideoCardItem
 import io.github.daisukikaffuchino.han1meviewer.ui.component.content.EmptyContent
 import io.github.daisukikaffuchino.han1meviewer.ui.component.content.ErrorContent
 import io.github.daisukikaffuchino.han1meviewer.ui.component.content.LoadingContent
-import io.github.daisukikaffuchino.han1meviewer.ui.component.lazy.LazyColumn
-import io.github.daisukikaffuchino.han1meviewer.ui.component.lazy.LazyRow
-import io.github.daisukikaffuchino.han1meviewer.ui.component.lazy.LazyVerticalGrid
+import io.github.daisukikaffuchino.han1meviewer.ui.component.toUiMessage
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.ComponentPreview
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.fakeVideoIntroduction
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.rememberCardResponsiveWidth
@@ -118,7 +123,7 @@ data class DownloadPromptState(
 @Composable
 fun VideoIntroductionScreen(
     video: HanimeVideo?,
-    state: VideoLoadingState<HanimeVideo>,
+    state: UiState<HanimeVideo>,
     fromDownload: Boolean,
     hideRelatedInIntro: Boolean,
     playlistInitialIndex: Int?,
@@ -156,7 +161,7 @@ fun VideoIntroductionScreen(
             .fillMaxSize()
             .widthIn(max = maxScreenWidth)
     ) {
-        val currentVideo = video ?: (state as? VideoLoadingState.Success)?.info
+        val currentVideo = video ?: (state as? UiState.Success)?.data
         val loadingHint = rememberRandomLoadingHint()
         when {
             currentVideo != null -> VideoIntroductionContent(
@@ -191,14 +196,14 @@ fun VideoIntroductionScreen(
                 onIntroductionLinkClick = onIntroductionLinkClick,
             )
 
-            state is VideoLoadingState.Error -> ErrorContent(
+            state is UiState.Error -> ErrorContent(
                 title = stringResource(R.string.load_failed_retry),
-                message = state.throwable.message,
+                message = state.throwable.toUiMessage(),
                 onRetry = onRetry,
                 modifier = Modifier.align(Alignment.Center),
             )
 
-            state is VideoLoadingState.NoContent -> EmptyContent(
+            state is UiState.Empty -> EmptyContent(
                 hint = stringResource(R.string.video_might_not_exist),
             )
 
@@ -350,7 +355,6 @@ private fun VideoIntroductionContent(
                 bottom = 24.dp + bottomInset
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            enableItemAnimation = false,
         ) {
             video.artist?.let { artist ->
                 item(key = "artist") {
@@ -1371,7 +1375,6 @@ internal fun RelatedVideosSection(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(SpacingNormal),
         verticalArrangement = Arrangement.spacedBy(SpacingNormal),
-        enableItemAnimation = false,
     ) {
         item(
             key = "related_header",
@@ -1459,7 +1462,7 @@ private fun VideoIntroductionScreenPreview() {
     ComponentPreview {
         VideoIntroductionScreen(
             video = fakeVideoIntroduction,
-            state = VideoLoadingState.Success(fakeVideoIntroduction),
+            state = UiState.Success(fakeVideoIntroduction),
             fromDownload = false,
             hideRelatedInIntro = false,
             playlistInitialIndex = 1,
@@ -1499,7 +1502,7 @@ private fun VideoIntroductionScreenLoadingPreview() {
     ComponentPreview {
         VideoIntroductionScreen(
             video = null,
-            state = VideoLoadingState.Loading,
+            state = UiState.Loading,
             fromDownload = false,
             hideRelatedInIntro = false,
             playlistInitialIndex = 0,
@@ -1539,7 +1542,7 @@ private fun VideoIntroductionScreenErrorPreview() {
     ComponentPreview {
         VideoIntroductionScreen(
             video = null,
-            state = VideoLoadingState.Error(Throwable("network error")),
+            state = UiState.Error(Throwable("network error")),
             fromDownload = false,
             hideRelatedInIntro = false,
             playlistInitialIndex = 0,

@@ -10,8 +10,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.maxLengthReject
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.then
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -110,10 +115,18 @@ private fun JumpEllipsisItem(
     onJump: (Int) -> Unit,
 ) {
     var isEditing by remember { mutableStateOf(false) }
-    var jumpText by remember { mutableStateOf("") }
+    val jumpState = rememberTextFieldState()
     var hasFocused by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    val maxDigits = totalPages.toString().length
+    val digitsOnlyFilter = remember(maxDigits) {
+        InputTransformation.maxLengthReject(maxDigits).then {
+            if (!asCharSequence().all(Char::isDigit)) {
+                revertAllChanges()
+            }
+        }
+    }
 
     if (isEditing) {
         Surface(
@@ -126,12 +139,8 @@ private fun JumpEllipsisItem(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 BasicTextField(
-                    value = jumpText,
-                    onValueChange = { input ->
-                        if (input.length <= totalPages.toString().length) {
-                            jumpText = input.filter(Char::isDigit)
-                        }
-                    },
+                    state = jumpState,
+                    inputTransformation = digitsOnlyFilter,
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester)
@@ -141,30 +150,28 @@ private fun JumpEllipsisItem(
                             } else if (hasFocused) {
                                 isEditing = false
                                 hasFocused = false
-                                jumpText = ""
+                                jumpState.clearText()
                             }
                         },
                     textStyle = LocalTextStyle.current.copy(
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurface,
                     ),
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
                         imeAction = ImeAction.Go,
                     ),
-                    keyboardActions = KeyboardActions(
-                        onGo = {
-                            jumpText.toIntOrNull()
-                                ?.takeIf { it in 1..totalPages }
-                                ?.let(onJump)
-                            isEditing = false
-                            hasFocused = false
-                            jumpText = ""
-                            focusManager.clearFocus()
-                        },
-                    ),
+                    onKeyboardAction = {
+                        jumpState.text.toString().toIntOrNull()
+                            ?.takeIf { it in 1..totalPages }
+                            ?.let(onJump)
+                        isEditing = false
+                        hasFocused = false
+                        jumpState.clearText()
+                        focusManager.clearFocus()
+                    },
                 )
             }
         }

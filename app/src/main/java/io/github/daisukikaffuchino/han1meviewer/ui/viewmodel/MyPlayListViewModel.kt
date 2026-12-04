@@ -5,13 +5,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.daisukikaffuchino.han1meviewer.EMPTY_STRING
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
-import io.github.daisukikaffuchino.han1meviewer.logic.NetworkRepo
+import io.github.daisukikaffuchino.han1meviewer.logic.repository.MyListRepository
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeInfo
 import io.github.daisukikaffuchino.han1meviewer.logic.model.ModifiedPlaylistArgs
 import io.github.daisukikaffuchino.han1meviewer.logic.model.MyListItems
 import io.github.daisukikaffuchino.han1meviewer.logic.model.Playlists
-import io.github.daisukikaffuchino.han1meviewer.logic.state.PageLoadingState
-import io.github.daisukikaffuchino.han1meviewer.logic.state.WebsiteState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.PagedUiState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.home.myplaylist.PlaylistUiState
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.AppViewModel.csrfToken
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -33,13 +33,13 @@ data class PlaylistSheetScrollState(
 
 class MyPlayListViewModel : ViewModel(), PlaylistController {
 
-    private val _myPlaylistsFlow = MutableStateFlow<WebsiteState<Playlists>>(WebsiteState.Loading)
-    override val myPlaylistsFlow: StateFlow<WebsiteState<Playlists>> = _myPlaylistsFlow.asStateFlow()
+    private val _myPlaylistsFlow = MutableStateFlow<UiState<Playlists>>(UiState.Loading)
+    override val myPlaylistsFlow: StateFlow<UiState<Playlists>> = _myPlaylistsFlow.asStateFlow()
 
     private val _cachedMyPlayList = MutableStateFlow<List<Playlists.Playlist>>(emptyList())
 
     private val _playlistStateFlow =
-        MutableStateFlow<PageLoadingState<MyListItems<HanimeInfo>>>(PageLoadingState.Loading)
+        MutableStateFlow<PagedUiState<MyListItems<HanimeInfo>>>(PagedUiState.Loading)
     override val playlistStateFlow = _playlistStateFlow.asStateFlow()
     private val _playlistDesc = MutableStateFlow<String?>(null)
     override val playlistDesc = _playlistDesc.asStateFlow()
@@ -136,20 +136,24 @@ class MyPlayListViewModel : ViewModel(), PlaylistController {
         }
         val userId = SettingsRepository.savedUserId
         viewModelScope.launch {
-            NetworkRepo.getPlaylists(page, userId).collect { state ->
+            MyListRepository.getPlaylists(page, userId).collect { state ->
                 when (state) {
-                    is WebsiteState.Loading -> {
+                    is UiState.Loading -> {
                         if (page == 1 || forceReload) {
                             _myPlaylistsFlow.value = state
                         }
                     }
-                    is WebsiteState.Error -> {
+                    is UiState.Error -> {
                         _myPlaylistsFlow.value = state
                         _isLoadingMorePlaylists.value = false
                     }
-                    is WebsiteState.Success -> {
-                        val newList = state.info.playlists
-                        _playlistsTotalPages.value = state.info.maxPage
+                    is UiState.Empty -> {
+                        _myPlaylistsFlow.value = state
+                        _isLoadingMorePlaylists.value = false
+                    }
+                    is UiState.Success -> {
+                        val newList = state.data.playlists
+                        _playlistsTotalPages.value = state.data.maxPage
                         if (page == 1 || forceReload) {
                             _cachedMyPlayList.value = newList
                         } else {
@@ -188,41 +192,45 @@ class MyPlayListViewModel : ViewModel(), PlaylistController {
             if (page == 1 || refresh) {
                 _playlistFlow.value = emptyList()
                 _playlistDesc.value = null
-                _playlistStateFlow.value = PageLoadingState.Loading
+                _playlistStateFlow.value = PagedUiState.Loading
             } else {
-                _playlistStateFlow.value = PageLoadingState.Loading
+                _playlistStateFlow.value = PagedUiState.Loading
             }
-            NetworkRepo.getMyPlayListItems(page, listCode).collect { state ->
+            MyListRepository.getMyPlayListItems(page, listCode).collect { state ->
                 LogUtil.i("getPlaylistItems","state:$state")
                 when (state) {
-                    is PageLoadingState.Success -> {
-                        LogUtil.i("getPlaylistItems","list size:${state.info.hanimeInfo.size}")
-                        _playlistDesc.value = state.info.desc
-                        _playlistTotalPages.value = state.info.maxPage
-                        val newList = state.info.hanimeInfo
+                    is PagedUiState.Success -> {
+                        LogUtil.i("getPlaylistItems","list size:${state.data.hanimeInfo.size}")
+                        _playlistDesc.value = state.data.desc
+                        _playlistTotalPages.value = state.data.maxPage
+                        val newList = state.data.hanimeInfo
                         if (newList.isEmpty()) {
-                            _playlistStateFlow.value = PageLoadingState.NoMoreData
+                            _playlistStateFlow.value = PagedUiState.NoMoreData
                         } else {
                             _playlistFlow.update { prevList ->
                                 val baseList = if (page == 1 || refresh) emptyList() else prevList
                                 (baseList + newList).distinctBy(HanimeInfo::videoCode)
                             }
-                            _playlistStateFlow.value = PageLoadingState.Success(state.info)
+                            _playlistStateFlow.value = PagedUiState.Success(state.data)
                         }
                     }
 
-                    is PageLoadingState.Error -> {
-                        _playlistStateFlow.value = PageLoadingState.Error(state.throwable)
+                    is PagedUiState.Error -> {
+                        _playlistStateFlow.value = PagedUiState.Error(state.throwable)
                     }
 
-                    is PageLoadingState.Loading -> {
+                    is PagedUiState.Loading -> {
                         if (page == 1 || refresh) {
                             _playlistFlow.value = emptyList()
                         }
                     }
 
-                    is PageLoadingState.NoMoreData -> {
-                        _playlistStateFlow.value = PageLoadingState.NoMoreData
+                    is PagedUiState.NoMoreData -> {
+                        _playlistStateFlow.value = PagedUiState.NoMoreData
+                    }
+
+                    is PagedUiState.Empty -> {
+                        _playlistStateFlow.value = PagedUiState.Empty
                     }
                 }
             }
@@ -236,15 +244,15 @@ class MyPlayListViewModel : ViewModel(), PlaylistController {
         getPlaylistItems(page, listCode, refresh = true)
     }
 
-    private val _deleteFromPlaylistFlow = MutableSharedFlow<WebsiteState<Int>>()
+    private val _deleteFromPlaylistFlow = MutableSharedFlow<UiState<Int>>()
     override val deleteFromPlaylistFlow = _deleteFromPlaylistFlow.asSharedFlow()
     // 从详情页删除某视频
     override fun deleteFromPlaylist(listCode: String, videoCode: String, position: Int) {
         viewModelScope.launch {
-            NetworkRepo.deleteMyListItems(listCode, videoCode, position, csrfToken).collect {
+            MyListRepository.deleteMyListItems(listCode, videoCode, position, csrfToken).collect {
                 _deleteFromPlaylistFlow.emit(it)
                 _playlistFlow.update { prevList ->
-                    if (it is WebsiteState.Success) {
+                    if (it is UiState.Success) {
                         prevList.toMutableList().apply { removeAt(position) }
                     } else prevList
                 }
@@ -252,13 +260,13 @@ class MyPlayListViewModel : ViewModel(), PlaylistController {
         }
     }
 
-    private val _modifyPlaylistFlow = MutableSharedFlow<WebsiteState<ModifiedPlaylistArgs>>()
+    private val _modifyPlaylistFlow = MutableSharedFlow<UiState<ModifiedPlaylistArgs>>()
     override val modifyPlaylistFlow = _modifyPlaylistFlow.asSharedFlow()
     // 编辑Playlist
     override fun modifyPlaylist(listCode: String, title: String, desc: String, delete: Boolean) {
         LogUtil.i("modify_playlist","${listCode},${title},${desc}")
         viewModelScope.launch {
-            NetworkRepo.modifyPlaylist(listCode, title, desc, delete, csrfToken).collect {
+            MyListRepository.modifyPlaylist(listCode, title, desc, delete, csrfToken).collect {
                 _modifyPlaylistFlow.emit(it)
                 if (delete) {
                     clearMyListItems()
@@ -267,17 +275,17 @@ class MyPlayListViewModel : ViewModel(), PlaylistController {
         }
     }
     fun clearMyListItems() {
-        _playlistStateFlow.value = PageLoadingState.Loading
+        _playlistStateFlow.value = PagedUiState.Loading
     }
     override fun clearCurrentList() {
         _playlistFlow.value = emptyList()
     }
-    private val _createPlaylistFlow = MutableSharedFlow<WebsiteState<Unit>>()
+    private val _createPlaylistFlow = MutableSharedFlow<UiState<Unit>>()
     override val createPlaylistFlow = _createPlaylistFlow.asSharedFlow()
     //创建Playlist
     override fun createPlaylist(title: String, description: String) {
         viewModelScope.launch {
-            NetworkRepo.createPlaylist(EMPTY_STRING, title, description, csrfToken).collect {
+            MyListRepository.createPlaylist(EMPTY_STRING, title, description, csrfToken).collect {
                 _createPlaylistFlow.emit(it)
             }
         }

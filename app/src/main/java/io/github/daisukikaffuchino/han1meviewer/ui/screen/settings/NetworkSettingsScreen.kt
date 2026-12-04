@@ -39,7 +39,8 @@ import io.github.daisukikaffuchino.han1meviewer.ui.component.SettingNavigationIt
 import io.github.daisukikaffuchino.han1meviewer.ui.component.SettingSwitchItem
 import io.github.daisukikaffuchino.han1meviewer.ui.component.SettingsSectionTitle
 import io.github.daisukikaffuchino.han1meviewer.ui.component.SettingsSegmentedGroup
-import io.github.daisukikaffuchino.han1meviewer.ui.component.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.ComponentPreview
 
 data class NetworkSettingsUiState(
@@ -345,7 +346,6 @@ fun NetworkSettingsScreen(
     } else {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            enableItemAnimation = false,
             contentPadding = PaddingValues(vertical = 8.dp),
         ) {
             item { content() }
@@ -472,7 +472,6 @@ private fun DelayTestDialog(
                 )
                 LazyColumn(
                     modifier = Modifier.heightIn(max = 320.dp),
-                    enableItemAnimation = false,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(results, key = { it.ip }) { item ->
@@ -523,7 +522,6 @@ private fun DohTestDialog(
                 )
                 LazyColumn(
                     modifier = Modifier.heightIn(max = 320.dp),
-                    enableItemAnimation = false,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(results, key = { it.host }) { item ->

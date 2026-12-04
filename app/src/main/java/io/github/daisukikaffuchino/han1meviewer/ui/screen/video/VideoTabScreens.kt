@@ -20,7 +20,7 @@ import io.github.daisukikaffuchino.han1meviewer.getHanimeShareText
 import io.github.daisukikaffuchino.han1meviewer.logic.entity.CheckInRecordEntity
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeInfo
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeVideo
-import io.github.daisukikaffuchino.han1meviewer.logic.state.WebsiteState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
 import io.github.daisukikaffuchino.han1meviewer.ui.bridge.VideoPageHost
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.HanimeDefaults
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.HanimeTheme
@@ -28,6 +28,7 @@ import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.CommentViewModel
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.VideoViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -58,6 +59,11 @@ fun RenderVideoIntroductionContent(
 ) {
     val videoState = viewModel.hanimeVideoStateFlow.collectAsStateWithLifecycle().value
     val video = viewModel.displayVideoFlow.collectAsStateWithLifecycle().value
+    val hideRelatedInIntro by remember(viewModel) {
+        viewModel.videoHostUiStateFlow
+            .map { it.hideRelatedInIntro }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = viewModel.videoHostUiStateFlow.value.hideRelatedInIntro)
     val checkInEnabled by SettingsRepository.checkInEnabledFlow.collectAsStateWithLifecycle()
     val videoShareText = video?.title?.let { title ->
         getHanimeShareText(title, videoCode)
@@ -69,7 +75,7 @@ fun RenderVideoIntroductionContent(
             video = video,
             state = videoState,
             fromDownload = viewModel.fromDownload,
-            hideRelatedInIntro = viewModel.hideRelatedInIntro,
+            hideRelatedInIntro = hideRelatedInIntro,
             playlistInitialIndex = viewModel.getPlaylistFirstVisibleIndex(videoCode),
             introFirstVisibleItemIndex = introScrollState.firstVisibleItemIndex,
             introFirstVisibleItemScrollOffset = introScrollState.firstVisibleItemScrollOffset,
@@ -160,9 +166,9 @@ fun RenderVideoCommentContent(
 
         LaunchedEffect(Unit) {
             viewModel.videoCommentStateFlow.collect { state ->
-                if (state is WebsiteState.Success) {
-                    viewModel.currentUserId = state.info.currentUserId
-                    pageHost?.showCommentBadge(state.info.videoComment.size)
+                if (state is UiState.Success) {
+                    viewModel.currentUserId = state.data.currentUserId
+                    pageHost?.showCommentBadge(state.data.videoComment.size)
                 }
             }
         }

@@ -45,9 +45,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.daisukikaffuchino.han1meviewer.R
-import io.github.daisukikaffuchino.han1meviewer.logic.exception.HanimeNotFoundException
+import io.github.daisukikaffuchino.han1meviewer.logic.state.HanimeErrorKind
+import io.github.daisukikaffuchino.han1meviewer.logic.state.toHanimeError
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimePreview
-import io.github.daisukikaffuchino.han1meviewer.logic.state.WebsiteState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
 import io.github.daisukikaffuchino.han1meviewer.pienization
 import io.github.daisukikaffuchino.han1meviewer.ui.component.CardContainerSurface
 import io.github.daisukikaffuchino.han1meviewer.ui.component.FilledTonalButton
@@ -57,7 +58,7 @@ import io.github.daisukikaffuchino.han1meviewer.ui.component.appbar.HanimeTopApp
 import io.github.daisukikaffuchino.han1meviewer.ui.component.content.EmptyContent
 import io.github.daisukikaffuchino.han1meviewer.ui.component.content.ErrorContent
 import io.github.daisukikaffuchino.han1meviewer.ui.component.content.LoadingContent
-import io.github.daisukikaffuchino.han1meviewer.ui.component.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyColumn
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.rememberRandomLoadingHint
 import io.github.daisukikaffuchino.han1meviewer.ui.component.HapticButton as Button
 import io.github.daisukikaffuchino.han1meviewer.ui.component.HapticTextButton as TextButton
@@ -197,15 +198,21 @@ fun PreviewContent(
                 }
 
                 when (uiState.displayState) {
-                    is WebsiteState.Loading -> item {
+                    is UiState.Loading -> item {
                         LoadingContent(
                             message = loadingHint
                         )
                     }
 
-                    is WebsiteState.Error -> item {
+                    is UiState.Empty -> item {
+                        EmptyContent(
+                            hint = stringResource(R.string.empty_content),
+                        )
+                    }
+
+                    is UiState.Error -> item {
                         val isPreviewEmpty =
-                            uiState.displayState.throwable is HanimeNotFoundException
+                            uiState.displayState.throwable.toHanimeError().kind == HanimeErrorKind.NotFound
                         ErrorContent(
                             title = stringResource(R.string.hanime_list),
                             message = if (isPreviewEmpty) {
@@ -219,10 +226,10 @@ fun PreviewContent(
                         )
                     }
 
-                    is WebsiteState.Success -> {
+                    is UiState.Success -> {
                         item {
                             PreviewTourRow(
-                                latestHanime = uiState.displayState.info.latestHanime,
+                                latestHanime = uiState.displayState.data.latestHanime,
                                 selectedIndex = uiState.routeState.selectedIndex,
                                 onSelect = { onEvent(PreviewEvent.OnSelectTourItem(it)) },
                             )

@@ -84,7 +84,10 @@ class EchWebBridge(
                     }.getOrNull().orEmpty()
                     onFormLoginSuccess.invoke(cookie)
                 } else {
-                    runCatching { webView.loadUrl(target) }
+                    try {
+                        webView.loadUrl(target)
+                    } catch (_: Throwable) {
+                    }
                 }
             }
         }.start()
@@ -120,7 +123,7 @@ class EchWebBridge(
         builder.method(method, body)
 
         var hasContentType = false
-        runCatching {
+        try {
             val headers = JSONObject(headersJson)
             headers.keys().forEach { key ->
                 val value = headers.optString(key)
@@ -131,8 +134,12 @@ class EchWebBridge(
                     return@forEach
                 }
                 if (key.equals("Content-Type", true)) hasContentType = true
-                runCatching { builder.header(key, value) }
+                try {
+                    builder.header(key, value)
+                } catch (_: Throwable) {
+                }
             }
+        } catch (_: Throwable) {
         }
         if (body != null && !hasContentType) {
             builder.header("Content-Type", FORM_TYPE)
@@ -147,7 +154,12 @@ class EchWebBridge(
     private fun resolve(id: String, payload: JSONObject) {
         val script = "window.__echBridgeResolve(${JSONObject.quote(id)}, " +
                 "${JSONObject.quote(payload.toString())});"
-        webView.post { runCatching { webView.evaluateJavascript(script, null) } }
+        webView.post {
+            try {
+                webView.evaluateJavascript(script, null)
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     private fun errorPayload(message: String): JSONObject = JSONObject()
@@ -221,9 +233,15 @@ class EchWebBridge(
                         Regex(""";\s*SameSite=[^;]+""", RegexOption.IGNORE_CASE),
                         "; SameSite=Lax",
                     )
-                    runCatching { cookieManager.setCookie(request.url.toString(), cookie) }
+                    try {
+                        cookieManager.setCookie(request.url.toString(), cookie)
+                    } catch (_: Throwable) {
+                    }
                 }
-                runCatching { cookieManager.flush() }
+                try {
+                    cookieManager.flush()
+                } catch (_: Throwable) {
+                }
                 response
             }
 

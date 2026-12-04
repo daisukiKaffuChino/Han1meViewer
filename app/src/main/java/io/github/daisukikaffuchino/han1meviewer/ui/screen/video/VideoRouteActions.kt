@@ -25,7 +25,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import java.io.Serializable
 
 class VideoRouteActions(
@@ -60,13 +59,13 @@ class VideoRouteActions(
             map.forEach { (key, value) -> put(key.name, value) }
         }
         val routeMap = bundleMap.mapValues { it.value.toString() }
-        (context as? MainActivity)?.mainBackStack?.add(
-            SearchRoute(query = artist.name, advancedSearchJson = Json.encodeToString(routeMap))
+        (context as? MainActivity)?.navigator?.backStack?.add(
+            SearchRoute(query = artist.name, advancedSearchParams = routeMap)
         )
     }
 
     fun openTagSearch(tag: String) {
-        (context as? MainActivity)?.mainBackStack?.add(SearchRoute(query = tag))
+        (context as? MainActivity)?.navigator?.backStack?.add(SearchRoute(query = tag))
     }
 
     fun toggleArtistSubscription(artist: HanimeVideo.Artist) {
@@ -138,7 +137,10 @@ class VideoRouteActions(
     fun quickCheckIn(record: CheckInRecordEntity) {
         scope.launch(Dispatchers.IO) {
             CheckInRecordDatabase.getDatabase(context).checkInDao().insert(record)
-            runCatching { CheckInWidget().updateAll(context) }
+            try {
+                CheckInWidget().updateAll(context)
+            } catch (_: Throwable) {
+            }
             withContext(Dispatchers.Main) {
                 SonnerToast.success(R.string.checkin_success)
             }

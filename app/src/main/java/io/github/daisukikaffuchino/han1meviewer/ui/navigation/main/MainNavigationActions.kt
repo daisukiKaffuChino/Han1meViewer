@@ -1,7 +1,6 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.navigation.main
 
 import android.content.Intent
-import kotlinx.serialization.json.Json
 
 private val loginRequiredDrawerItems = setOf(
     MainDrawerDestination.Subscription,
@@ -45,13 +44,15 @@ fun TopLevelBackStack<HanimeScreen>.handleMainIntent(intent: Intent) {
             "http", "https" -> {
                 val videoCode = uri.getQueryParameter("v")
                 if (videoCode != null) {
+                    intent.data = null
                     add(VideoRoute(videoCode))
                     return
                 }
             }
 
             "file", "content" -> {
-                add(VideoRoute("-1", uri.toString()))
+                intent.data = null
+                add(VideoRoute.directMedia(uri.toString()))
                 return
             }
         }
@@ -73,7 +74,7 @@ fun TopLevelBackStack<HanimeScreen>.handleMainIntent(intent: Intent) {
     val map = intent.getSerializableExtra("startSearchFromMap") as? HashMap<String, String>
     if (map != null) {
         intent.removeExtra("startSearchFromMap")
-        add(SearchRoute(advancedSearchJson = Json.encodeToString(map)))
+        add(SearchRoute(advancedSearchParams = map))
         return
     }
 

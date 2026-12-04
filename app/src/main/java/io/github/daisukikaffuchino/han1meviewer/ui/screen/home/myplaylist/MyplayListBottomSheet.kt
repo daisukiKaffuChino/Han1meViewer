@@ -54,14 +54,15 @@ import androidx.compose.ui.unit.dp
 import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeInfo
-import io.github.daisukikaffuchino.han1meviewer.logic.state.PageLoadingState
-import io.github.daisukikaffuchino.han1meviewer.logic.state.WebsiteState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.PagedUiState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
 import io.github.daisukikaffuchino.han1meviewer.ui.component.ConfirmDialog
 import io.github.daisukikaffuchino.han1meviewer.ui.component.PaginationPager
 import io.github.daisukikaffuchino.han1meviewer.ui.component.VideoCardItem
 import io.github.daisukikaffuchino.han1meviewer.ui.component.appbar.HanimeTopAppBar
 import io.github.daisukikaffuchino.han1meviewer.ui.component.content.EmptyContent
-import io.github.daisukikaffuchino.han1meviewer.ui.component.lazy.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.RetryableImage
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.HanimeDefaults
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.SpacingNormal
@@ -140,11 +141,11 @@ fun PlaylistBottomSheet(
         dragHandle = null,
         containerColor = HanimeDefaults.Colors.pageSurface,
     ) {
-        if (playlist.isEmpty() && playlistState is PageLoadingState.Loading) {
+        if (playlist.isEmpty() && playlistState is PagedUiState.Loading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-        } else if (playlist.isEmpty() && playlistState is PageLoadingState.Error) {
+        } else if (playlist.isEmpty() && playlistState is PagedUiState.Error) {
             Box(Modifier
                 .fillMaxSize()
                 .height(200.dp), contentAlignment = Alignment.Center) {
@@ -173,10 +174,11 @@ fun PlaylistBottomSheet(
     LaunchedEffect(Unit) {
         vm.modifyPlaylistFlow.collect { result ->
             when (result) {
-                is WebsiteState.Error -> SonnerToast.error(R.string.modify_failed)
-                WebsiteState.Loading -> {}
-                is WebsiteState.Success -> {
-                    if (result.info.isDeleted) {
+                is UiState.Error -> SonnerToast.error(R.string.modify_failed)
+                UiState.Loading -> {}
+                UiState.Empty -> {}
+                is UiState.Success -> {
+                    if (result.data.isDeleted) {
                         sheetState.hide()
                         onDismiss()
                         SonnerToast.success(R.string.delete_success)
@@ -194,9 +196,10 @@ fun PlaylistBottomSheet(
     LaunchedEffect(Unit) {
         vm.deleteFromPlaylistFlow.collect { result ->
             when (result) {
-                is WebsiteState.Error -> SonnerToast.error(R.string.delete_failed)
-                is WebsiteState.Loading -> {}
-                is WebsiteState.Success -> {
+                is UiState.Error -> SonnerToast.error(R.string.delete_failed)
+                is UiState.Loading -> {}
+                UiState.Empty -> {}
+                is UiState.Success -> {
                     SonnerToast.success(R.string.delete_success)
                     vm.loadMyPlayList()
                 }
@@ -213,7 +216,7 @@ private fun PlaylistSheetContent(
     playlist: List<HanimeInfo>,
     playListTitle: String,
     playlistDesc: kotlinx.coroutines.flow.StateFlow<String?>,
-    playlistState: PageLoadingState<*>,
+    playlistState: PagedUiState<*>,
     onClickItem: (String) -> Unit,
     viewModel: PlaylistController,
     context: Context,
@@ -369,7 +372,7 @@ private fun PlaylistSheetContent(
                 }
 
                 item(span = { GridItemSpan(columns) }) {
-                    if (playlistState is PageLoadingState.Loading &&
+                    if (playlistState is PagedUiState.Loading &&
                         viewModel.currentPage > 1 &&
                         !searchPagination
                     ) {
@@ -396,7 +399,7 @@ private fun PlaylistSheetContent(
                                 },
                                 modifier = Modifier.padding(vertical = 4.dp),
                             )
-                        } else if (playlistState is PageLoadingState.NoMoreData) {
+                        } else if (playlistState is PagedUiState.NoMoreData) {
                             Box(
                                 Modifier
                                     .fillMaxWidth()
@@ -424,8 +427,8 @@ private fun PlaylistSheetContent(
                     val lastVisibleItem = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
                     if (!searchPagination &&
                         lastVisibleItem >= totalItems - 3 &&
-                        playlistState !is PageLoadingState.Loading &&
-                        playlistState !is PageLoadingState.NoMoreData &&
+                        playlistState !is PagedUiState.Loading &&
+                        playlistState !is PagedUiState.NoMoreData &&
                         !viewModel.isLoadingMore
                     ) {
                         viewModel.currentPage++

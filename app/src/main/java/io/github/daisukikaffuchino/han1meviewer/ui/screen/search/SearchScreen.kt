@@ -29,8 +29,11 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,6 +56,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -90,13 +94,15 @@ import io.github.daisukikaffuchino.han1meviewer.logic.entity.SearchHistoryEntity
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeInfo
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeInfo.Companion.NORMAL
 import io.github.daisukikaffuchino.han1meviewer.logic.model.SearchOption
-import io.github.daisukikaffuchino.han1meviewer.logic.state.PageLoadingState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.PagedUiState
 import io.github.daisukikaffuchino.han1meviewer.ui.component.FilledIconButton
 import io.github.daisukikaffuchino.han1meviewer.ui.component.IconButton
 import io.github.daisukikaffuchino.han1meviewer.ui.component.PaginationPager
 import io.github.daisukikaffuchino.han1meviewer.ui.component.VideoCardItem
 import io.github.daisukikaffuchino.han1meviewer.ui.component.content.EmptyContent
-import io.github.daisukikaffuchino.han1meviewer.ui.component.lazy.LazyVerticalGrid
+import io.github.daisukikaffuchino.han1meviewer.ui.component.toUiMessage
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.fakeHomePageVideos
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.rememberRandomLoadingHint
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.SpacingNormal
@@ -193,7 +199,7 @@ fun SearchScreen(
     }
 
     val hasSearchResults = searchResults.isNotEmpty() ||
-            ((searchState as? PageLoadingState.Success)?.info?.list?.isNotEmpty() == true)
+            ((searchState as? PagedUiState.Success)?.data?.list?.isNotEmpty() == true)
     val filter = remember(
         viewModel.genre,
         viewModel.sort,
@@ -274,7 +280,7 @@ fun SearchScreen(
         }
     }
     LaunchedEffect(searchState) {
-        if (searchState !is PageLoadingState.Loading) isRefreshing = false
+        if (searchState !is PagedUiState.Loading) isRefreshing = false
     }
     LaunchedEffect(filter.isNotEmpty(), hasSearchResults) {
         if (!filter.isNotEmpty() || !hasSearchResults) criteriaCollapsedFraction.floatValue = 0f
@@ -398,7 +404,7 @@ fun SearchScreen(
             if (hasSearched) {
                 // 已触发搜索，显示结果
                 val showResults = searchResults.ifEmpty {
-                    (searchState as? PageLoadingState.Success)?.info?.list ?: emptyList()
+                    (searchState as? PagedUiState.Success)?.data?.list ?: emptyList()
                 }
                 Box(Modifier.fillMaxSize()) {
                     if (!isRefreshing) SearchStateIndicator(searchState, showResults.size)
@@ -409,7 +415,7 @@ fun SearchScreen(
                             showPlayedIndicator,
                             onOpenVideo,
                             { viewModel.page++; executeSearch() },
-                            !searchPagination && searchState !is PageLoadingState.NoMoreData,
+                            !searchPagination && searchState !is PagedUiState.NoMoreData,
                             gridState,
                             pagination = if (searchPagination) {
                                 SearchPagination(
@@ -471,6 +477,21 @@ fun SearchAppBar(
     modifier: Modifier = Modifier
 ) {
     val kb = LocalSoftwareKeyboardController.current
+    val queryState = rememberTextFieldState(initialText = query)
+    val currentQuery by rememberUpdatedState(query)
+    val currentOnQueryChange by rememberUpdatedState(onQueryChange)
+    LaunchedEffect(query) {
+        if (queryState.text.toString() != query) {
+            queryState.setTextAndPlaceCursorAtEnd(query)
+        }
+    }
+    LaunchedEffect(queryState) {
+        snapshotFlow { queryState.text.toString() }.collect { text ->
+            if (text != currentQuery) {
+                currentOnQueryChange(text)
+            }
+        }
+    }
     Surface(
         color =
             MaterialTheme.colorScheme.surface,
@@ -508,26 +529,25 @@ fun SearchAppBar(
                         .focusRequester(focusRequester)
                 ) {
                     BasicTextField(
-                        value = query,
-                        onValueChange = onQueryChange,
+                        state = queryState,
                         modifier = Modifier
                             .fillMaxSize()
                             .onFocusChanged { onFocusChanged(it.isFocused) }
                             .padding(horizontal = 12.dp),
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = {
+                        onKeyboardAction = {
                             kb?.hide()
                             onSearch()
-                        }),
-                        decorationBox = { inner ->
+                        },
+                        decorator = { inner ->
                             Box(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.CenterStart
                             ) {
-                                if (query.isEmpty()) {
+                                if (queryState.text.isEmpty()) {
                                     Text(
                                         text = stringResource(R.string.search_video_hint),
                                         style = MaterialTheme.typography.bodyLarge,
@@ -536,10 +556,14 @@ fun SearchAppBar(
                                 }
                                 inner()
                             }
-                        })
+                        }
+                    )
                 }
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) {
+                    IconButton(onClick = {
+                        queryState.clearText()
+                        onQueryChange("")
+                    }) {
                         Icon(
                             painterResource(R.drawable.ic_close),
                             contentDescription = stringResource(R.string.clear_checkin),
@@ -631,7 +655,7 @@ data class SearchPagination(
 
 @Composable
 fun SearchResultsGrid(
-    videos: List<HanimeInfo>, state: PageLoadingState<*>, showPlayedIndicator: Boolean,
+    videos: List<HanimeInfo>, state: PagedUiState<*>, showPlayedIndicator: Boolean,
     onVideoClick: (String) -> Unit,
     onLoadMore: () -> Unit,
     canLoadMore: Boolean, gridState: LazyGridState, modifier: Modifier = Modifier,
@@ -647,7 +671,7 @@ fun SearchResultsGrid(
                 }
             }
     }
-    LaunchedEffect(state) { if (state !is PageLoadingState.Loading) isLoadingMore = false }
+    LaunchedEffect(state) { if (state !is PagedUiState.Loading) isLoadingMore = false }
     Box(modifier = modifier.fillMaxSize()) {
         val normalCardWidth = VideoNormalCardMinWidth
         val simplifiedCardWidth = VideoSimplifiedCardMinWidth
@@ -682,7 +706,7 @@ fun SearchResultsGrid(
                     onLongClickVideosItem = { _, _ -> }
                 )
             }
-            if (canLoadMore && state is PageLoadingState.Loading) {
+            if (canLoadMore && state is PagedUiState.Loading) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(
                         Modifier
@@ -715,13 +739,13 @@ fun SearchResultsGrid(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SearchStateIndicator(
-    state: PageLoadingState<*>,
+    state: PagedUiState<*>,
     resultCount: Int,
     modifier: Modifier = Modifier
 ) {
     val loadingHint = rememberRandomLoadingHint()
     when (state) {
-        is PageLoadingState.Loading -> if (resultCount == 0) Box(
+        is PagedUiState.Loading -> if (resultCount == 0) Box(
             modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
@@ -740,20 +764,25 @@ fun SearchStateIndicator(
             }
         }
 
-        is PageLoadingState.NoMoreData -> if (resultCount == 0) EmptyContent(
+        is PagedUiState.NoMoreData -> if (resultCount == 0) EmptyContent(
             hint = stringResource(R.string.search_no_results),
             picRes = R.drawable.h_chan_speechless
         )
 
-        is PageLoadingState.Error -> EmptyContent(
+        is PagedUiState.Empty -> if (resultCount == 0) EmptyContent(
+            hint = stringResource(R.string.search_no_results),
+            picRes = R.drawable.h_chan_speechless
+        )
+
+        is PagedUiState.Error -> EmptyContent(
             hint = stringResource(
                 R.string.search_load_failed_with_reason,
-                state.throwable.message.orEmpty()
+                state.throwable.toUiMessage()
             ),
             picRes = R.drawable.h_chan_sad
         )
 
-        is PageLoadingState.Success -> if (resultCount == 0) EmptyContent(
+        is PagedUiState.Success -> if (resultCount == 0) EmptyContent(
             hint = stringResource(R.string.search_no_results),
             picRes = R.drawable.h_chan_speechless
         )
@@ -939,7 +968,7 @@ private fun SearchResultsGridPreview() {
     MaterialTheme {
         SearchResultsGrid(
             fakeHomePageVideos,
-            PageLoadingState.Success(fakeHomePageVideos),
+            PagedUiState.Success(fakeHomePageVideos),
             true,
             {},
             {},

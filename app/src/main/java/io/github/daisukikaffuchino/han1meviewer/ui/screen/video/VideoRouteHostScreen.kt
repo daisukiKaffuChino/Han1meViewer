@@ -54,12 +54,12 @@ import io.github.daisukikaffuchino.han1meviewer.getHanimeVideoLink
 import io.github.daisukikaffuchino.han1meviewer.logic.DatabaseRepo
 import io.github.daisukikaffuchino.han1meviewer.logic.entity.HKeyframeEntity
 import io.github.daisukikaffuchino.han1meviewer.logic.entity.WatchHistoryEntity
-import io.github.daisukikaffuchino.han1meviewer.logic.exception.ParseException
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeVideo
 import io.github.daisukikaffuchino.han1meviewer.logic.model.SearchOption
 import io.github.daisukikaffuchino.han1meviewer.logic.model.VideoLandscapeLayoutStyle
-import io.github.daisukikaffuchino.han1meviewer.logic.state.VideoLoadingState
-import io.github.daisukikaffuchino.han1meviewer.logic.state.WebsiteState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
+import io.github.daisukikaffuchino.han1meviewer.logic.state.HanimeErrorKind
+import io.github.daisukikaffuchino.han1meviewer.logic.state.toHanimeError
 import io.github.daisukikaffuchino.han1meviewer.ui.activity.MainActivity
 import io.github.daisukikaffuchino.han1meviewer.ui.bridge.VideoPageHost
 import io.github.daisukikaffuchino.han1meviewer.ui.component.ConfirmDialog
@@ -72,6 +72,7 @@ import io.github.daisukikaffuchino.han1meviewer.ui.player.PlaybackQuality
 import io.github.daisukikaffuchino.han1meviewer.ui.player.PlayerKernel
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.CommentViewModel
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.VideoViewModel
+import io.github.daisukikaffuchino.han1meviewer.util.toUiMessage
 import io.github.daisukikaffuchino.utils.loadAssetAs
 import io.github.daisukikaffuchino.utils.OrientationManager
 import io.github.daisukikaffuchino.utils.SonnerToast
@@ -102,7 +103,7 @@ fun VideoRouteHostScreen(
             context = activity,
             kernel = kernel,
             allowCast = SettingsRepository.enableGoogleCast &&
-                    route.localUri == null && route.videoCode != "-1",
+                    route.localUri == null && !route.isDirectMedia,
         )
     }
     val playbackController = remember(playbackEngine) { ComposePlaybackController(playbackEngine) }
@@ -394,7 +395,7 @@ fun VideoRouteHostScreen(
     }
 
     fun markWatchedIfReachedThreshold() {
-        if (watchedMarked || viewModel.fromDownload || route.videoCode == "-1") return
+        if (watchedMarked || viewModel.fromDownload || route.isDirectMedia) return
         val engine = playbackController.state.value.engine
         val duration = engine.durationMs
         if (duration <= 0L) return
@@ -414,7 +415,7 @@ fun VideoRouteHostScreen(
         val currentIndex = videos.indexOfFirst { it.videoCode == route.videoCode }
         if (currentIndex < 0) return
         val next = videos.getOrNull(currentIndex + 1) ?: return
-        activity.mainBackStack.replaceLast(
+        activity.navigator.backStack.replaceLast(
             VideoRoute(videoCode = next.videoCode, autoPlay = true)
         )
     }
@@ -438,7 +439,7 @@ fun VideoRouteHostScreen(
         val lifecycleObserver = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
-                    if (route.videoCode != "-1") {
+                    if (!route.isDirectMedia) {
                         val progress = playbackController.state.value.engine.positionMs
                         markWatchedIfReachedThreshold()
                         scope.launch {
@@ -475,25 +476,25 @@ fun VideoRouteHostScreen(
         pendingDownloadPrompt = null
         videoTitle = ""
         viewModel.videoCode = route.videoCode
-        viewModel.fromDownload = route.videoCode == "-1" || route.localUri != null
-        viewModel.getHanimeVideo(route.videoCode, route.localUri)
+        viewModel.fromDownload = route.isDirectMedia || route.localUri != null
+        viewModel.getHanimeVideo(route.videoCode, route.localUri, isDirectMedia = route.isDirectMedia)
     }
 
     LaunchedEffect(route.videoCode, route.localUri, playbackController, viewModel.fromDownload) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.CREATED) {
             viewModel.hanimeVideoStateFlow.collect { state ->
                 when (state) {
-                    is VideoLoadingState.Error -> {
-                        state.throwable.localizedMessage?.let(SonnerToast::error)
-                        if (state.throwable is ParseException) {
+                    is UiState.Error -> {
+                        SonnerToast.error(state.throwable.toUiMessage(activity))
+                        if (state.throwable.toHanimeError().kind == HanimeErrorKind.Parse) {
                             uriHandler.openUri(getHanimeVideoLink(route.videoCode))
                         }
                     }
 
-                    is VideoLoadingState.Loading -> Unit
+                    is UiState.Loading -> Unit
 
-                    is VideoLoadingState.Success -> {
-                        val info = state.info
+                    is UiState.Success -> {
+                        val info = state.data
                         videoTitle = info.title
                         val qualities = info.videoUrls.map { (label, link) ->
                             PlaybackQuality(
@@ -548,7 +549,7 @@ fun VideoRouteHostScreen(
                         }
                     }
 
-                    is VideoLoadingState.NoContent -> SonnerToast.error(R.string.video_might_not_exist)
+                    is UiState.Empty -> SonnerToast.error(R.string.video_might_not_exist)
                 }
             }
         }
@@ -581,21 +582,23 @@ fun VideoRouteHostScreen(
             launch {
                 viewModel.localFavoriteActionFlow.collect { state ->
                     when (state) {
-                        is WebsiteState.Error -> SonnerToast.error(R.string.add_failed)
-                        is WebsiteState.Success -> SonnerToast.success(
-                            if (state.info) R.string.add_success
+                        is UiState.Error -> SonnerToast.error(R.string.add_failed)
+                        is UiState.Success -> SonnerToast.success(
+                            if (state.data) R.string.add_success
                             else R.string.local_favorite_cancelled
                         )
-                        WebsiteState.Loading -> Unit
+                        UiState.Loading -> Unit
+                        UiState.Empty -> Unit
                     }
                 }
             }
             launch {
                 viewModel.localMyListActionFlow.collect { state ->
                     when (state) {
-                        is WebsiteState.Error -> SonnerToast.error(R.string.modify_failed)
-                        is WebsiteState.Success -> SonnerToast.success(R.string.modify_success)
-                        WebsiteState.Loading -> Unit
+                        is UiState.Error -> SonnerToast.error(R.string.modify_failed)
+                        is UiState.Success -> SonnerToast.success(R.string.modify_success)
+                        UiState.Loading -> Unit
+                        UiState.Empty -> Unit
                     }
                 }
             }
@@ -702,7 +705,7 @@ fun VideoRouteHostScreen(
         isLocked = isPlayerLocked,
         showPoster = !playbackState.engine.hasRenderedFirstFrame,
         showLoading =
-            videoState is VideoLoadingState.Loading ||
+            videoState is UiState.Loading ||
                     playbackState.engine.phase == PlaybackPhase.Preparing,
         showRetry = playbackState.engine.phase == PlaybackPhase.Error,
         showResumeButton = showResumeButton,
@@ -719,7 +722,7 @@ fun VideoRouteHostScreen(
         onReplay = playbackController::replay,
         onBackClick = { activity.onBackPressedDispatcher.onBackPressed() },
         onHomeClick = {
-            activity.mainBackStack.popTo(HomeRoute)
+            activity.navigator.backStack.popTo(HomeRoute)
         },
         onFullscreenClick = {
             if (isFullscreen) exitFullscreen() else enterFullscreen()
@@ -901,7 +904,7 @@ fun VideoRouteHostScreen(
         ) {
             ClassicTabletLayoutConfig(
                 relatedItems = relatedItems,
-                onHideRelatedInIntroChange = { viewModel.hideRelatedInIntro = it },
+                onHideRelatedInIntroChange = viewModel::setHideRelatedInIntro,
                 onSideRelatedCollapsedChange = { isSideRelatedCollapsed = it },
                 onOpenVideo = { item -> activity.showVideoDetailFragment(item.videoCode) },
             )
