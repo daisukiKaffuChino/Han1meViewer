@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import coil3.ImageLoader
+import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.ImageRequest
 import io.github.daisukikaffuchino.han1meviewer.DESKTOP_USER_AGENT
@@ -63,8 +64,8 @@ internal fun rememberGetchuImageLoader(): ImageLoader {
     }
 }
 
-internal fun createGetchuImageLoader(context: Context): ImageLoader {
-    val imageClient = OkHttpClient.Builder()
+private val getchuImageClient: OkHttpClient by lazy {
+    OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .dns(HDns())
         .proxySelector(HProxySelector())
@@ -81,9 +82,16 @@ internal fun createGetchuImageLoader(context: Context): ImageLoader {
             chain.proceed(builder.build())
         }
         .build()
-    return ImageLoader.Builder(context)
+}
+
+internal fun createGetchuImageLoader(context: Context): ImageLoader {
+    val appContext = context.applicationContext
+    // 复用全局 ImageLoader 的内存/磁盘缓存，受统一上限与 onTrimMemory 管控，避免额外再占一份堆内存。
+    return ImageLoader.Builder(appContext)
+        .memoryCache { SingletonImageLoader.get(appContext).memoryCache }
+        .diskCache { SingletonImageLoader.get(appContext).diskCache }
         .components {
-            add(OkHttpNetworkFetcherFactory(callFactory = { imageClient }))
+            add(OkHttpNetworkFetcherFactory(callFactory = { getchuImageClient }))
         }
         .build()
 }

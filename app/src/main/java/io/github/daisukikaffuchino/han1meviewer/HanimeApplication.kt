@@ -1,7 +1,9 @@
 package io.github.daisukikaffuchino.han1meviewer
 
 import android.app.Activity
+import android.app.ActivityManager as AndroidActivityManager
 import android.app.Application
+import android.content.ComponentCallbacks2
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
@@ -24,6 +26,7 @@ import io.github.daisukikaffuchino.utils.LogUtil
 import io.github.daisukikaffuchino.utils.applicationContext as globalApplicationContext
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
+import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import `is`.xyz.mpv.MPVLib
 import kotlinx.coroutines.CoroutineScope
@@ -45,10 +48,26 @@ class HanimeApplication : Application(), Application.ActivityLifecycleCallbacks,
 
     companion object {
         const val TAG = "HanimeApplication"
+        private const val MIB = 1024L * 1024L
     }
 
     /** 应用级后台作用域，用于与界面无关的一次性初始化。 */
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var imageLoaderInitialized = false
+
+    private fun resolveImageMemoryCacheBytes(context: Context): Long {
+        val memoryClassMb = context.getSystemService(AndroidActivityManager::class.java)
+            ?.memoryClass
+            ?.takeIf { it > 0 }
+            ?: 256
+        return when {
+            memoryClassMb <= 256 -> 32L * MIB
+            memoryClassMb <= 384 -> 48L * MIB
+            else -> 64L * MIB
+        }
+    }
 
     private fun buildImageClient(): OkHttpClient =
         OkHttpClient.Builder()
@@ -64,12 +83,28 @@ class HanimeApplication : Application(), Application.ActivityLifecycleCallbacks,
             .build()
 
     override fun newImageLoader(context: Context): ImageLoader {
+        imageLoaderInitialized = true
         val client = buildImageClient()
+        val memoryCacheBytes = resolveImageMemoryCacheBytes(context)
         return ImageLoader.Builder(context)
+            .memoryCache {
+                MemoryCache.Builder()
+                    .maxSizeBytes(memoryCacheBytes)
+                    .build()
+            }
             .components {
                 add(OkHttpNetworkFetcherFactory(callFactory = { client }))
             }
             .build()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // UI_HIDDEN（20）及以上涵盖退至后台与系统内存压力（含 Android 14+ 的 TRIM_MEMORY_BACKGROUND = 40）
+        @Suppress("DEPRECATION")
+        if (imageLoaderInitialized && level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            SingletonImageLoader.get(this).memoryCache?.clear()
+        }
     }
 
     override fun attachBaseContext(base: Context) {

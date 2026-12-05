@@ -1,5 +1,6 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.player
 
+import android.app.ActivityManager
 import android.content.Context
 import android.view.Surface
 import androidx.annotation.OptIn
@@ -13,7 +14,9 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -36,11 +39,14 @@ import kotlin.time.Duration.Companion.milliseconds
 class ExoPlaybackEngine(
     context: Context,
 ) : PlaybackEngine, Player.Listener {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val player = ExoPlayer.Builder(context.applicationContext).build().apply {
-        addListener(this@ExoPlaybackEngine)
-    }
     private val appContext = context.applicationContext
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val player = ExoPlayer.Builder(appContext)
+        .setLoadControl(createLoadControl(appContext))
+        .build()
+        .apply {
+            addListener(this@ExoPlaybackEngine)
+        }
     private val mutableState = MutableStateFlow(PlaybackEngineState())
     private var progressJob: Job? = null
     private var released = false
@@ -202,5 +208,46 @@ class ExoPlaybackEngine(
     private companion object {
         const val TAG = "ExoPlaybackEngine"
         const val PROGRESS_UPDATE_INTERVAL_MS = 250L
+        const val MIB = 1024 * 1024
+
+        /** 起播只需要 1 秒缓冲，卡顿后重新起播需要 2 秒。 */
+        const val BUFFER_FOR_PLAYBACK_MS = 1_000
+        const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 2_000
+
+        /**
+         * 按普通 Java 堆大小（memoryClass）分档限制 ExoPlayer 缓冲，避免低内存设备叠加图片缓存后 OOM。
+         */
+        @OptIn(UnstableApi::class)
+        fun createLoadControl(context: Context): LoadControl {
+            val memoryClassMb = context.getSystemService(ActivityManager::class.java)
+                ?.memoryClass
+                ?.takeIf { it > 0 }
+                ?: 256
+
+            // targetBufferBytes 是视频、音频、字幕等所有轨道的合计上限。
+            val (targetBufferBytes, minBufferMs, maxBufferMs) = when {
+                memoryClassMb <= 256 -> Triple(48 * MIB, 10_000, 20_000)
+                memoryClassMb <= 384 -> Triple(64 * MIB, 15_000, 30_000)
+                else -> Triple(96 * MIB, 20_000, 40_000)
+            }
+            LogUtil.i(
+                TAG,
+                "memoryClass=${memoryClassMb}MB, " +
+                    "targetBuffer=${targetBufferBytes / MIB}MB, " +
+                    "bufferRange=${minBufferMs / 1_000}s-${maxBufferMs / 1_000}s",
+            )
+
+            return DefaultLoadControl.Builder()
+                .setBufferDurationsMs(
+                    minBufferMs,
+                    maxBufferMs,
+                    BUFFER_FOR_PLAYBACK_MS,
+                    BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
+                )
+                .setTargetBufferBytes(targetBufferBytes)
+                // 优先按内存上限停止加载，避免低内存设备被缓冲撑爆。
+                .setPrioritizeTimeOverSizeThresholds(false)
+                .build()
+        }
     }
 }
