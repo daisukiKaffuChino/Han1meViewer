@@ -123,7 +123,7 @@ data class AppSettings(
     val customHostsData: String = "",
     val useDoH: Boolean = false,
     val useEch: Boolean = false,
-    val dohPreset: String = "alidns",
+    val dohPreset: String = "ech_gateway",
     val dohCustomUrl: String = "",
     val dohBootstrapIps: String = "",
     val dohTimeoutSeconds: Int = 10,

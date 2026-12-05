@@ -26,9 +26,7 @@ Han1meViewer 是以 Kotlin + Jetpack Compose 为主的单模块 Android 应用�
 Gradle 结构：
 
 - `:app`：唯一的应用 Gradle 模块，包含 UI、业务状态、网络与解析、本地数据库、播放器、下载、原生校验与资源。
-- `buildSrc/src/main/java/EchH3.kt`：Rust H3/ECH 原生库（`native-h3/`）与 CMake/NDK 构建编排脚本。
-- `native-h3/`：基于 Rust `quiche` 的 HTTP/3 ECH 静态库源码，经 `cargo-ndk` 编译并静态链接进 `chino.so`。
-- `app/src/main/cpp/`：原生签名校验（`chino.cpp` / `chino.h` / `kaffu.c`）与 JNI 导出表（`chino.exports`）。
+- `app/src/main/cpp/`：原生签名校验（`chino.cpp` / `chino.h` / `kaffu.c`）。
 
 主应用关键目录：
 
@@ -231,12 +229,12 @@ DownloadRoute / VideoRouteActions -> HanimeDownloadManager (DownloadQueueState)
 - 统一入口：`logic/SettingsRepository.kt` + `logic/datastore/DataStoreManager.kt` + `logic/model/AppSettings.kt` + `logic/BackupManager.kt`。
 - 页面路由：`ui/navigation/settings/` 与 `ui/screen/settings/`，由 `TopNavigationSettingsEntries.kt` 统一注册。
 
-## 10. 网络、解析、ECH/H3 与 Cloudflare
+## 10. 网络、解析、ECH 与 Cloudflare
 
 - **请求与仓库**：`logic/network/HanimeApi.kt` 集中处理站点 HTTP 参数怪癖；`logic/repository/` 下 9 个领域仓库组合 `HanimeApi`、`Parser` 与 `NetworkRequestFlows`；`NetworkFailureClassifier` + `NetworkErrorMapper` 统一分类 403/404/500 并保留 `CancellationException` rethrow。
 - **解析层**：`logic/parser/` 按域拆分为 11 个 `internal object`（含 `ParserCommon`），由 `Parser.kt` 薄门面暴露。
-- **拦截器与网络栈**：`CloudflareInterceptor`、`UserAgentInterceptor`、`SpeedLimitInterceptor`、`UrlLoggingInterceptor`、`GetchuInterceptor`、`HCookieJar`、`HDns`、`HProxySelector`。
-- **ECH / HTTP/3**：`logic/network/ech/` 配合 `native-h3/`（Rust `quiche`）和 Conscrypt 提供可选 ECH 与 WebView ECH 桥接。
+- **拦截器与网络栈**：`CloudflareInterceptor`、`MediaCdnRefererInterceptor`、`UserAgentInterceptor`、`SpeedLimitInterceptor`、`UrlLoggingInterceptor`、`GetchuInterceptor`、`HCookieJar`、`HDns`、`HProxySelector`。
+- **ECH**：`logic/network/ech/` 基于 Conscrypt（BoringSSL）提供可选 ECH（TCP/TLS）、RFC 9460 HTTPS(65) 校验、流式 WebView ECH 桥接与 `SSL_ech_accepted` 诊断。
 - **异常类型**（`logic/exception/`）：`IPBlockedException`、`CloudflareBlockedException`、`HanimeNotFoundException`、`NotLoggedInException`、`InvalidCredentialsException`、`LoginStateExpiredException`、`ParseException`。
 
 ## 11. 共享关键 H 帧
@@ -245,7 +243,7 @@ DownloadRoute / VideoRouteActions -> HanimeDownloadManager (DownloadQueueState)
 
 ## 12. 构建与测试
 
-关键构建文件：`settings.gradle.kts`、`build.gradle.kts`、`app/build.gradle.kts`、`gradle.properties`、`gradle/libs.versions.toml`、`buildSrc/src/main/java/EchH3.kt`、`.github/workflows/ci.yml`。
+关键构建文件：`settings.gradle.kts`、`build.gradle.kts`、`app/build.gradle.kts`、`gradle.properties`、`gradle/libs.versions.toml`、`.github/workflows/ci.yml`。
 
 本地常用验证命令：
 
@@ -258,10 +256,6 @@ DownloadRoute / VideoRouteActions -> HanimeDownloadManager (DownloadQueueState)
 
 # 完整构建 Debug APK
 .\gradlew.bat :app:assembleDebug
-
-# 校验 WebView ECH JS 桥接与 APK 原生库导出
-python tools\verify_ech.py bridge
-.\gradlew.bat :app:verifyEchApk
 ```
 
 测试约定：单元测试位于 `app/src/test/`，采用 `kotlin.test` API 针对纯逻辑（错误分类与文案映射、下载调度状态机、ECH/Proxy 逻辑、状态与工具函数）编写，不引入 Robolectric，也不在仓库中维护大体积站点 HTML 快照夹具。

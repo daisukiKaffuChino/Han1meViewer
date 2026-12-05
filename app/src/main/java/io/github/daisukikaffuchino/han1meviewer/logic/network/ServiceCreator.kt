@@ -3,6 +3,7 @@ package io.github.daisukikaffuchino.han1meviewer.logic.network
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import io.github.daisukikaffuchino.han1meviewer.logic.network.interceptor.CloudflareInterceptor
 import io.github.daisukikaffuchino.han1meviewer.logic.network.interceptor.GetchuInterceptor
+import io.github.daisukikaffuchino.han1meviewer.logic.network.interceptor.MediaCdnRefererInterceptor
 import io.github.daisukikaffuchino.han1meviewer.logic.network.interceptor.SpeedLimitInterceptor
 import io.github.daisukikaffuchino.han1meviewer.logic.network.interceptor.UrlLoggingInterceptor
 import io.github.daisukikaffuchino.han1meviewer.logic.network.interceptor.UserAgentInterceptor
@@ -87,6 +88,7 @@ object ServiceCreator {
             .connectTimeout(5, TimeUnit.SECONDS)
             .protocols(listOf(Protocol.HTTP_1_1))
             .addInterceptor(UserAgentInterceptor)
+            .addInterceptor(MediaCdnRefererInterceptor())
             .addInterceptor(downloadSpeedLimitInterceptor)
             .applyHTransport()
             .build()
@@ -99,6 +101,7 @@ object ServiceCreator {
         return OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .addInterceptor(UserAgentInterceptor)
+            .addInterceptor(MediaCdnRefererInterceptor())
             .addInterceptor(UrlLoggingInterceptor())
             .addInterceptor(CloudflareInterceptor(applicationContext))
             .cache(cache)

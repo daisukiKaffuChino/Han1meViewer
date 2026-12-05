@@ -1,5 +1,6 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.screen.settings
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -597,7 +598,10 @@ private fun DohDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.doh_settings)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -612,36 +616,40 @@ private fun DohDialog(
 
                 SettingNavigationItem(
                     title = stringResource(R.string.doh_preset),
-                    valueText = DohConfig.presets.firstOrNull { it.key == presetValue }?.title
+                    summary = DohConfig.presets.firstOrNull { it.key == presetValue }?.title
                         ?: stringResource(R.string.custom),
                     iconRes = R.drawable.ic_domain,
                     onClick = { showPresetDialog = true },
                 )
 
-                OutlinedTextField(
-                    value = customValue,
-                    onValueChange = { customValue = it },
-                    label = { Text(stringResource(R.string.doh_custom_url)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
+                AnimatedVisibility(visible = presetValue == "custom") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = customValue,
+                            onValueChange = { customValue = it },
+                            label = { Text(stringResource(R.string.doh_custom_url)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
 
-                OutlinedTextField(
-                    value = bootstrapValue,
-                    onValueChange = { bootstrapValue = it },
-                    label = { Text(stringResource(R.string.doh_bootstrap_ips)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    supportingText = { Text(stringResource(R.string.doh_bootstrap_ips_summary)) },
-                )
+                        OutlinedTextField(
+                            value = bootstrapValue,
+                            onValueChange = { bootstrapValue = it },
+                            label = { Text(stringResource(R.string.doh_bootstrap_ips)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            supportingText = { Text(stringResource(R.string.doh_bootstrap_ips_summary)) },
+                        )
 
-                OutlinedTextField(
-                    value = timeoutValue,
-                    onValueChange = { timeoutValue = it.filter(Char::isDigit).take(2) },
-                    label = { Text(stringResource(R.string.doh_timeout_seconds)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    supportingText = { Text(stringResource(R.string.doh_timeout_seconds_summary)) },
-                    singleLine = true,
-                )
+                        OutlinedTextField(
+                            value = timeoutValue,
+                            onValueChange = { timeoutValue = it.filter(Char::isDigit).take(2) },
+                            label = { Text(stringResource(R.string.doh_timeout_seconds)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            supportingText = { Text(stringResource(R.string.doh_timeout_seconds_summary)) },
+                            singleLine = true,
+                        )
+                    }
+                }
             }
         },
         confirmButton = {

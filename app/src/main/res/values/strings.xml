@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="home_page">Home Page</string>
     <string name="latest_hanime">Latest H Anime</string>
@@ -188,7 +188,7 @@ Some mirrors may not support login, may not share cookies, may fail verification
     <string name="custom_hosts_empty_summary">Not set (using built-in mapping)</string>
     <string name="use_doh">Use DoH</string>
     <string name="doh_settings">DoH Settings</string>
-    <string name="doh_preset">DoH Preset</string>
+    <string name="doh_preset">Select DoH Preset</string>
     <string name="doh_custom_url">Custom DoH URL</string>
     <string name="doh_bootstrap_ips">Bootstrap Resolver IPs</string>
     <string name="doh_bootstrap_ips_summary">Enter DoH endpoint IPs separated by commas. Built-in presets provide them automatically; custom URLs use system resolution when empty.</string>
@@ -456,24 +456,47 @@ Recommendations are as follows:\n
     <string name="use_ech_summary">Encrypted Client Hello; enable only when the current network supports it</string>
     <string name="ech_help">How to use DoH and ECH</string>
     <string name="ech_help_summary">Direct connection and recommended preset steps</string>
-    <string name="ech_help_message">1. On this page, tap Proxy in the Network section, set the proxy type to Direct, and tap Confirm.\n2. Return to DoH / ECH, tap Use DoH, and we recommend selecting 小雅DoH.\n3. Tap Test DoH. Only enable ECH after DoH resolves successfully.\n\nDoH or ECH may be unavailable in some regions. If your network blocks them, disable them and use a proxy instead.</string>
+    <string name="ech_help_message">1. On this page, tap Proxy in the Network section, set the proxy type to Direct, and tap Confirm.\n2. Return to DoH / ECH, tap Use DoH, and we recommend selecting Cloudflare Gateway.\n3. Tap Test DoH. Only enable ECH after DoH resolves successfully.\n\nDoH or ECH may be unavailable in some regions. If your network blocks them, disable them and use a proxy instead.</string>
     <string name="ech_test">ECH Test</string>
-    <string name="ech_test_summary">Run DoH, ECHConfigList, TCP ECH and H3 diagnostics with live logs</string>
+    <string name="ech_test_summary">Run DoH, ECHConfigList, and Conscrypt ECH handshake diagnostics</string>
     <string name="ech_test_configuration">Test target</string>
     <string name="ech_test_host">Host</string>
-    <string name="ech_test_status">Status</string>
+    <string name="ech_environment">Current environment</string>
+    <string name="ech_test_status">Diagnostic results</string>
     <string name="ech_conscrypt_status">Conscrypt ECH</string>
-    <string name="ech_h3_status">H3 native transport</string>
+    <string name="ech_doh_endpoint">DoH endpoint</string>
+    <string name="ech_route_status">Network route</string>
+    <string name="ech_route_direct">Direct</string>
+    <string name="ech_route_proxy">Proxy (ECH fail-closed bypassed)</string>
+    <string name="ech_toggle_status">ECH switch</string>
+    <string name="ech_enabled">Enabled</string>
+    <string name="ech_disabled">Disabled</string>
     <string name="ech_ready">Ready</string>
     <string name="ech_not_ready">Not ready</string>
     <string name="ech_doh_result">DoH addresses</string>
+    <string name="ech_system_dns_result">System DNS contrast</string>
+    <string name="ech_dns_mismatch_badge">Mismatch (possible DNS poisoning)</string>
+    <string name="ech_dns_match_badge">Matches DoH</string>
     <string name="ech_config_result">ECHConfigList</string>
     <string name="ech_config_bytes">%1$d bytes</string>
-    <string name="ech_http_result">TCP + ECH request</string>
-    <string name="ech_h3_test">H3 request</string>
+    <string name="ech_handshake_result">ECH handshake</string>
+    <string name="ech_handshake_accepted">Accepted (sni=encrypted)</string>
+    <string name="ech_handshake_unverified">Connected (acceptance unverified)</string>
+    <string name="ech_handshake_rejected">Not accepted</string>
+    <string name="ech_handshake_skipped">Skipped</string>
+    <string name="ech_plain_tls_result">Plain TLS contrast</string>
+    <string name="ech_plain_tls_ok">Reachable</string>
+    <string name="ech_plain_tls_blocked">Blocked or failed</string>
+    <string name="ech_http_result">HTTP + ECH request</string>
+    <string name="ech_verdict_passed">ECH is active on this network</string>
+    <string name="ech_verdict_partial">Connected, but ECH acceptance is not confirmed</string>
+    <string name="ech_verdict_failed">ECH test did not pass</string>
     <string name="ech_empty_result">No result</string>
     <string name="ech_test_running">Testing…</string>
     <string name="run_ech_test">Run test</string>
+    <string name="ech_clear_cache">Clear cache</string>
+    <string name="ech_cache_cleared">Cleared DoH and ECH cache</string>
+    <string name="ech_copy_logs">Copy logs</string>
     <string name="clear_logs">Clear logs</string>
     <string name="ech_logs">Logs</string>
     <string name="ech_logs_empty">No ECH logs yet.</string>

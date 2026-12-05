@@ -16,8 +16,8 @@ import io.github.daisukikaffuchino.han1meviewer.logic.datastore.DataStoreManager
 import io.github.daisukikaffuchino.han1meviewer.logic.network.HDns
 import io.github.daisukikaffuchino.han1meviewer.logic.network.HProxySelector
 import io.github.daisukikaffuchino.han1meviewer.logic.network.ech.ConscryptEch
-import io.github.daisukikaffuchino.han1meviewer.logic.network.ech.HyEchH3
 import io.github.daisukikaffuchino.han1meviewer.logic.network.ech.echTransport
+import io.github.daisukikaffuchino.han1meviewer.logic.network.interceptor.MediaCdnRefererInterceptor
 import io.github.daisukikaffuchino.han1meviewer.ui.crash.CrashHandler
 import io.github.daisukikaffuchino.han1meviewer.util.AnimeShaders
 import io.github.daisukikaffuchino.han1meviewer.util.AppLanguageManager
@@ -71,6 +71,7 @@ class HanimeApplication : Application(), Application.ActivityLifecycleCallbacks,
 
     private fun buildImageClient(): OkHttpClient =
         OkHttpClient.Builder()
+            .addInterceptor(MediaCdnRefererInterceptor())
             .apply {
                 if (SettingsRepository.useEch) {
                     echTransport(HDns())
@@ -120,7 +121,6 @@ class HanimeApplication : Application(), Application.ActivityLifecycleCallbacks,
         if (SettingsRepository.useEch) {
             ConscryptEch.install()
         }
-        HyEchH3.attach(this)
         AppLanguageManager.applyStoredLanguage(this)
         registerActivityLifecycleCallbacks(this)
         ProxySelector.setDefault(HProxySelector())

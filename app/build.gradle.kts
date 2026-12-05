@@ -21,7 +21,7 @@ android {
             minorApiLevel = 2
         }
     }
-    ndkVersion = EchH3.NDK_VERSION
+    ndkVersion = "28.2.13676358"
 
     defaultConfig {
         applicationId = "io.github.daisukikaffuchino.han1meviewer"
@@ -42,7 +42,6 @@ android {
             cmake {
                 cppFlags("-std=c++17")
                 abiFilters += "arm64-v8a"
-                arguments += EchH3.cmakeArguments(project)
             }
         }
     }
@@ -116,8 +115,6 @@ android {
     }
 
 }
-
-EchH3.configureBuild(project)
 
 kotlin {
     compilerOptions {

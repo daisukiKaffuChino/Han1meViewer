@@ -28,22 +28,34 @@ object EchLog {
 
     fun d(tag: String, message: String) {
         append(EchLogLevel.Debug, tag, message)
-        LogUtil.d(tag, message)
+        try {
+            LogUtil.d(tag, message)
+        } catch (_: Throwable) {
+        }
     }
 
     fun i(tag: String, message: String) {
         append(EchLogLevel.Info, tag, message)
-        LogUtil.i(tag, message)
+        try {
+            LogUtil.i(tag, message)
+        } catch (_: Throwable) {
+        }
     }
 
     fun w(tag: String, message: String) {
         append(EchLogLevel.Warning, tag, message)
-        LogUtil.w(tag, message)
+        try {
+            LogUtil.w(tag, message)
+        } catch (_: Throwable) {
+        }
     }
 
     fun e(tag: String, message: String) {
         append(EchLogLevel.Error, tag, message)
-        LogUtil.e(tag, message, null)
+        try {
+            LogUtil.e(tag, message, null)
+        } catch (_: Throwable) {
+        }
     }
 
     fun clear() {

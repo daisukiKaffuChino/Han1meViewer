@@ -38,13 +38,21 @@
 # members or remove the method, or ECH silently falls back to the disabled policy.
 -keep class io.github.daisukikaffuchino.han1meviewer.logic.network.ech.ConscryptEch$PolicyTrustManager { *; }
 
+# Keep Conscrypt ECH handshake inspection hooks used by EchDiagnostics (SSL_ech_accepted).
+-keepclassmembers class org.conscrypt.ConscryptEngineSocket {
+    private final org.conscrypt.ConscryptEngine engine;
+}
+-keepclassmembers class org.conscrypt.ConscryptEngine {
+    private org.conscrypt.NativeSsl ssl;
+}
+-keepclassmembers class org.conscrypt.NativeSsl {
+    private volatile long ssl;
+}
+-keepclassmembers class org.conscrypt.NativeCrypto {
+    static native boolean SSL_ech_accepted(long, org.conscrypt.NativeSsl);
+}
+
 # The WebView bridge is called by name from injected JavaScript.
 -keepclassmembers class io.github.daisukikaffuchino.han1meviewer.logic.network.ech.EchWebBridge {
     @android.webkit.JavascriptInterface <methods>;
-}
-
-# Rust exports this JNI symbol from libchino.so.
--keep class io.github.daisukikaffuchino.han1meviewer.logic.network.ech.HyEchH3 { *; }
--keepclasseswithmembernames class io.github.daisukikaffuchino.han1meviewer.logic.network.ech.HyEchH3 {
-    native <methods>;
 }

@@ -5,8 +5,8 @@ import okhttp3.Dns
 import okhttp3.OkHttpClient
 
 /**
- * Installs the Conscrypt TLS socket factory, protected-host DNS resolver, H3
- * interceptor, and ECH retry handling.
+ * Installs the Conscrypt ECH TLS socket factory, protected-host DNS resolver,
+ * and `ECH_REJECTED` retry interceptor on an [OkHttpClient.Builder].
  */
 fun OkHttpClient.Builder.echTransport(
     fallbackDns: Dns = Dns.SYSTEM,
@@ -16,7 +16,6 @@ fun OkHttpClient.Builder.echTransport(
     .apply { ConscryptEch.install() }
     .sslSocketFactory(ConscryptEch.socketFactory, ConscryptEch.trustManager)
     .dns(EchDns(fallbackDns))
-    .addInterceptor(H3Interceptor())
     .addInterceptor(EchRetryInterceptor())
 
 object EchHttp {

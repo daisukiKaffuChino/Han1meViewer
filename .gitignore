@@ -72,7 +72,3 @@ Thumbs.db
 dev/
 docs/
 /misaka10032w/
-
-# H3 native build inputs and generated archive
-/native-h3/target/
-/native-h3/vendor/

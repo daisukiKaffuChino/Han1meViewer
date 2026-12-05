@@ -18,6 +18,12 @@ object DohConfig {
 
     val presets = listOf(
         DohPreset(
+            key = "ech_gateway",
+            title = "Cloudflare Gateway（直连推荐）",
+            url = "https://tgxjjdszvu.cloudflare-gateway.com/dns-query",
+            bootstrapIps = echGatewayBootstrapIps,
+        ),
+        DohPreset(
             key = "alidns",
             title = "AliDNS",
             url = "https://dns.alidns.com/dns-query",
@@ -35,12 +41,6 @@ object DohConfig {
             url = "https://cloudflare-dns.com/dns-query",
             bootstrapIps = listOf("1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001"),
         ),
-        DohPreset(
-            key = "ech_gateway",
-            title = "小雅DoH (ECH/H3)",
-            url = "https://tgxjjdszvu.cloudflare-gateway.com/dns-query",
-            bootstrapIps = echGatewayBootstrapIps,
-        ),
     )
 
     fun selectedPreset(): DohPreset = presets.firstOrNull { it.key == SettingsRepository.dohPreset } ?: presets.first()
@@ -48,14 +48,14 @@ object DohConfig {
     fun customUrl(): String = SettingsRepository.dohCustomUrl.trim()
 
     fun bootstrapIps(): List<String> {
-        val customBootstrapIps = SettingsRepository.dohBootstrapIps
+        if (SettingsRepository.dohPreset != "custom") {
+            return selectedPreset().bootstrapIps
+        }
+        return SettingsRepository.dohBootstrapIps
             .split(',', '\n', ';', ' ')
             .map { it.trim() }
             .filter { it.isNotBlank() }
             .distinct()
-        if (customBootstrapIps.isNotEmpty()) return customBootstrapIps
-        if (SettingsRepository.dohPreset == "custom") return emptyList()
-        return selectedPreset().bootstrapIps
     }
 
     fun timeoutSeconds(): Int = SettingsRepository.dohTimeoutSeconds.coerceIn(1, 60)
@@ -66,5 +66,11 @@ object DohConfig {
             "custom" -> customUrl().takeIf { it.isNotBlank() }
             else -> selectedPreset().url
         }
+    }
+
+    /** 诊断用：无视 useDoH 开关，返回当前选中的 DoH 预设或自定义 URL。 */
+    fun probeUrl(): String = when (SettingsRepository.dohPreset) {
+        "custom" -> customUrl().takeIf { it.isNotBlank() } ?: selectedPreset().url
+        else -> selectedPreset().url
     }
 }

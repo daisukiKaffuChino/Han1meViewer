@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="home_page">主页</string>
     <string name="latest_hanime">最新里番</string>
@@ -188,7 +188,7 @@
     <string name="custom_hosts_empty_summary">未设定（使用内置映射）</string>
     <string name="use_doh">使用 DoH</string>
     <string name="doh_settings">DoH 设置</string>
-    <string name="doh_preset">DoH 预设</string>
+    <string name="doh_preset">选择 DoH 预设</string>
     <string name="doh_custom_url">自定义 DoH URL</string>
     <string name="doh_bootstrap_ips">引导解析 IP</string>
     <string name="doh_bootstrap_ips_summary">可输入 DoH 服务本身的多个 IP，用逗号分隔。内置预设会自动提供，自定义 URL 留空时使用系统解析</string>
@@ -461,24 +461,47 @@
     <string name="use_ech_summary">加密客户端问候；仅在当前网络支持时启用</string>
     <string name="ech_help">如何开启 DoH 和 ECH</string>
     <string name="ech_help_summary">查看直连和推荐预设的设置步骤</string>
-    <string name="ech_help_message">1. 在当前页面的“网络”分类中点击“代理”，将代理类型选择为“直连”并确认。\n2. 返回“DoH / ECH”，点击“使用 DoH”，推荐选择“小雅DoH”。\n3. 点击“测试 DoH”，确认能够解析域名后再打开 ECH。\n\nDoH 或 ECH 在部分地区可能不可用；如果当前网络阻断，请关闭它们并改用代理。</string>
+    <string name="ech_help_message">1. 在当前页面的“网络”分类中点击“代理”，将代理类型选择为“直连”并确认。\n2. 返回“DoH / ECH”，点击“使用 DoH”，推荐选择“Cloudflare Gateway（直连推荐）”。\n3. 点击“测试 DoH”，确认能够解析域名后再打开 ECH。\n\nDoH 或 ECH 在部分地区可能不可用；如果当前网络阻断，请关闭它们并改用代理。</string>
     <string name="ech_test">ECH 测试</string>
-    <string name="ech_test_summary">检测 DoH、ECHConfigList、TCP ECH 与 H3，并查看实时日志</string>
+    <string name="ech_test_summary">检测 DoH、ECHConfigList 与 Conscrypt ECH 握手生效状态</string>
     <string name="ech_test_configuration">测试目标</string>
     <string name="ech_test_host">域名</string>
-    <string name="ech_test_status">状态</string>
+    <string name="ech_environment">当前环境</string>
+    <string name="ech_test_status">诊断结果</string>
     <string name="ech_conscrypt_status">Conscrypt ECH</string>
-    <string name="ech_h3_status">H3 原生传输</string>
+    <string name="ech_doh_endpoint">DoH 端点</string>
+    <string name="ech_route_status">网络路由</string>
+    <string name="ech_route_direct">直连</string>
+    <string name="ech_route_proxy">代理模式（ECH 自动退让）</string>
+    <string name="ech_toggle_status">ECH 开关</string>
+    <string name="ech_enabled">已开启</string>
+    <string name="ech_disabled">未开启</string>
     <string name="ech_ready">已就绪</string>
     <string name="ech_not_ready">未就绪</string>
     <string name="ech_doh_result">DoH 解析地址</string>
+    <string name="ech_system_dns_result">系统 DNS 对照</string>
+    <string name="ech_dns_mismatch_badge">与 DoH 不一致（疑似 DNS 污染）</string>
+    <string name="ech_dns_match_badge">与 DoH 一致</string>
     <string name="ech_config_result">ECHConfigList</string>
     <string name="ech_config_bytes">%1$d 字节</string>
-    <string name="ech_http_result">TCP + ECH 请求</string>
-    <string name="ech_h3_test">H3 请求</string>
+    <string name="ech_handshake_result">ECH 握手验证</string>
+    <string name="ech_handshake_accepted">已生效（sni=encrypted）</string>
+    <string name="ech_handshake_unverified">握手成功（未检出接受标志）</string>
+    <string name="ech_handshake_rejected">未生效</string>
+    <string name="ech_handshake_skipped">已跳过</string>
+    <string name="ech_plain_tls_result">普通 TLS 对照</string>
+    <string name="ech_plain_tls_ok">可直连</string>
+    <string name="ech_plain_tls_blocked">被阻断或失败</string>
+    <string name="ech_http_result">HTTP + ECH 请求</string>
+    <string name="ech_verdict_passed">当前网络 ECH 已真正生效</string>
+    <string name="ech_verdict_partial">已连通，但 ECH 未确认生效</string>
+    <string name="ech_verdict_failed">ECH 测试未通过</string>
     <string name="ech_empty_result">暂无结果</string>
     <string name="ech_test_running">测试中…</string>
     <string name="run_ech_test">开始测试</string>
+    <string name="ech_clear_cache">清空缓存</string>
+    <string name="ech_cache_cleared">已清空 DoH 与 ECH 缓存</string>
+    <string name="ech_copy_logs">复制日志</string>
     <string name="clear_logs">清空日志</string>
     <string name="ech_logs">日志</string>
     <string name="ech_logs_empty">还没有 ECH 日志。</string>

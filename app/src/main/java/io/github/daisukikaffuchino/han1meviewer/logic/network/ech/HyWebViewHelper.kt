@@ -6,22 +6,30 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import io.github.daisukikaffuchino.han1meviewer.HanimeConstants.HANIME_HOSTNAME
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
+import io.github.daisukikaffuchino.han1meviewer.logic.network.HDns
+import io.github.daisukikaffuchino.han1meviewer.logic.network.HProxySelector
+import io.github.daisukikaffuchino.han1meviewer.logic.network.interceptor.MediaCdnRefererInterceptor
+import io.github.daisukikaffuchino.han1meviewer.replaceBackupMediaCdnHost
+import okhttp3.CookieJar
 import okhttp3.OkHttpClient
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
+import okhttp3.Response
 import java.io.ByteArrayInputStream
-import java.io.File
-import java.io.FileInputStream
+import java.io.FilterInputStream
+import java.io.IOException
 import java.net.URI
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
- * Routes protected WebView traffic through Conscrypt ECH. GET responses can be
- * fully intercepted; non-GET traffic is handled by [EchWebBridge].
+ * Routes protected WebView traffic through Conscrypt ECH with streaming responses
+ * (preventing OOM on large subresources), and strips `Referer` for CDN77 image hosts
+ * so hotlink checks on mirror/AV login pages do not return HTTP 403.
  */
 object HyWebViewHelper {
 
     private const val TAG = "HY-ECH-WEBVIEW"
+    private const val MAX_REDIRECTS = 5
 
     fun installWebView(
         webView: WebView,
@@ -45,30 +53,21 @@ object HyWebViewHelper {
     }
 
     fun intercept(request: WebResourceRequest): WebResourceResponse? {
-        if (!shouldUseEchWebView()) return null
         val uri = request.url ?: return null
-        val url = uri.toString()
+        val rawUrl = uri.toString()
         val host = uri.host ?: return null
-        val method = (request.method ?: "GET").uppercase()
+        val method = (request.method ?: "GET").uppercase(Locale.ROOT)
 
-        // Do not change WebView behavior for unrelated sites.
-        if (!EchHosts.isCoreDomain(host)) return null
-        // POST bodies are unavailable here; the JavaScript bridge handles those.
-        if (method != "GET") return null
+        // POST bodies are unavailable in shouldInterceptRequest; EchWebBridge handles them.
+        if (method != "GET" || !rawUrl.startsWith("https://", ignoreCase = true)) return null
 
-        if (HyEchH3.isStaticAsset(url.toHttpUrl())) {
-            val cacheFile = runCatching { HyEchH3.fetchResourceToFile(url) }.getOrNull()
-            if (cacheFile != null && cacheFile.exists() && cacheFile.length() > 0L) {
-                return WebResourceResponse(
-                    HyEchH3.mimeFor(url.toHttpUrl()),
-                    null,
-                    200,
-                    "OK",
-                    emptyMap(),
-                    DeletingFileInputStream(cacheFile),
-                )
-            }
+        val isCore = EchHosts.isCoreDomain(host)
+        val isImageCdn = MediaCdnRefererInterceptor.isImageCdnHost(host)
+
+        if (isImageCdn) {
+            return interceptImageCdn(rawUrl, request)
         }
+        if (!isCore || !shouldUseEchWebView()) return null
 
         if (!ConscryptEch.ready && !ConscryptEch.install()) {
             return if (EchTransportPolicy.shouldFailClosed(host)) {
@@ -81,47 +80,18 @@ object HyWebViewHelper {
         var lastError = "unknown error"
         repeat(2) { attempt ->
             try {
-                val builder = Request.Builder().url(url).get()
-                request.requestHeaders.forEach { (key, value) ->
-                    if (key.equals("Host", true) ||
-                        key.equals("Content-Length", true) ||
-                        key.equals("Cookie", true)
-                    ) {
-                        return@forEach
-                    }
-                    try {
-                        builder.header(key, value)
-                    } catch (_: Throwable) {
-                    }
-                }
-
-                val cookie = runCatching {
-                    CookieManager.getInstance().getCookie(url)
-                }.getOrNull()
-                if (!cookie.isNullOrBlank()) builder.header("Cookie", cookie)
-
-                client.newCall(builder.build()).execute().use { response ->
-                    val body = response.body.bytes()
-                    val contentType = response.header("Content-Type") ?: "text/html"
-                    val (mime, charset) = parseContentType(contentType)
-                    syncCookies(url, response)
-
-                    val headers = linkedMapOf<String, String>()
-                    response.headers.names().forEach { name ->
-                        headers[name] = response.headers[name] ?: ""
-                    }
-                    return WebResourceResponse(
-                        mime,
-                        charset,
-                        response.code,
-                        response.message.ifBlank { "OK" },
-                        headers,
-                        ByteArrayInputStream(body),
-                    )
+                val response = executeWithRedirects(
+                    initialUrl = rawUrl,
+                    initialHost = host,
+                    request = request,
+                    httpClient = echClient,
+                )
+                if (response != null) {
+                    return toStreamingWebResourceResponse(response)
                 }
             } catch (throwable: Throwable) {
                 lastError = throwable.message ?: throwable.javaClass.simpleName
-                EchLog.w(TAG, "WebView ECH request failed for $host: $lastError")
+                EchLog.w(TAG, "WebView ECH request failed for $host (attempt ${attempt + 1}/2): $lastError")
                 if (attempt == 0) {
                     EchDoh.invalidateEch(host)
                     try {
@@ -139,10 +109,133 @@ object HyWebViewHelper {
         }
     }
 
+    private fun interceptImageCdn(
+        rawUrl: String,
+        request: WebResourceRequest,
+    ): WebResourceResponse? {
+        val effectiveUrl = rawUrl.replaceBackupMediaCdnHost()
+        return runCatching {
+            val req = buildOkHttpRequest(
+                url = effectiveUrl,
+                request = request,
+                includeCookies = false,
+                stripReferer = true,
+            )
+            val response = mediaCdnClient.newCall(req).execute()
+            toStreamingWebResourceResponse(response)
+        }.onFailure {
+            EchLog.w(TAG, "WebView CDN image fetch failed for ${hostOf(effectiveUrl)}: ${it.message}")
+        }.getOrNull()
+    }
+
+    private fun executeWithRedirects(
+        initialUrl: String,
+        initialHost: String,
+        request: WebResourceRequest,
+        httpClient: OkHttpClient,
+    ): Response? {
+        var fetchUrl = initialUrl
+        var redirects = 0
+        while (true) {
+            val req = buildOkHttpRequest(
+                url = fetchUrl,
+                request = request,
+                includeCookies = true,
+                stripReferer = MediaCdnRefererInterceptor.isImageCdnHost(hostOf(fetchUrl)),
+            )
+            val response = httpClient.newCall(req).execute()
+            syncCookies(fetchUrl, response)
+
+            if (response.code in 500..599) {
+                val code = response.code
+                response.close()
+                throw IOException("upstream HTTP $code")
+            }
+            if (response.code in 300..399 && redirects < MAX_REDIRECTS) {
+                val location = response.header("Location")?.trim()?.ifEmpty { null }
+                if (location == null) {
+                    return response
+                }
+                val nextUrl = resolveUrl(fetchUrl, location)
+                val nextHost = hostOf(nextUrl)
+                if (nextHost == null || !isSameOrSubdomain(nextHost, initialHost)) {
+                    EchLog.d(TAG, "Cross-site redirect stopped in WebView ECH fetch: host=$nextHost")
+                    response.close()
+                    return null
+                }
+                response.close()
+                fetchUrl = nextUrl
+                redirects++
+                continue
+            }
+            return response
+        }
+    }
+
+    private fun buildOkHttpRequest(
+        url: String,
+        request: WebResourceRequest,
+        includeCookies: Boolean,
+        stripReferer: Boolean,
+    ): Request {
+        val builder = Request.Builder().url(url).get()
+        request.requestHeaders.forEach { (key, value) ->
+            if (key.equals("Host", true) ||
+                key.equals("Content-Length", true) ||
+                key.equals("Cookie", true) ||
+                key.contains('\n') ||
+                key.contains('\r')
+            ) {
+                return@forEach
+            }
+            if (stripReferer && key.equals("Referer", true)) {
+                return@forEach
+            }
+            try {
+                builder.header(key, value)
+            } catch (_: Throwable) {
+            }
+        }
+        if (includeCookies) {
+            val cookie = runCatching {
+                CookieManager.getInstance().getCookie(url)
+            }.getOrNull()
+            if (!cookie.isNullOrBlank()) builder.header("Cookie", cookie)
+        }
+        return builder.build()
+    }
+
+    private fun toStreamingWebResourceResponse(response: Response): WebResourceResponse {
+        val headers = LinkedHashMap<String, String>()
+        for ((name, value) in response.headers) {
+            when {
+                name.equals("Set-Cookie", ignoreCase = true) -> Unit
+                name.equals("Content-Length", ignoreCase = true) -> Unit
+                name.equals("Transfer-Encoding", ignoreCase = true) -> Unit
+                name.isNotEmpty() -> headers[name] = value
+            }
+        }
+        val contentType = headers.entries
+            .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
+            ?.value ?: "text/html"
+        val (mime, charset) = parseContentType(contentType)
+        val statusCode = if (response.code in 300..399) 200 else response.code
+        val reasonPhrase = response.message.ifBlank { "OK" }
+        val stream = ResponseClosingInputStream(response)
+        return WebResourceResponse(
+            mime,
+            charset,
+            statusCode,
+            reasonPhrase,
+            headers,
+            stream,
+        )
+    }
+
     private fun shouldUseEchWebView(): Boolean =
         SettingsRepository.useEch && !EchTransportPolicy.isProxyRoute()
 
-    private fun syncCookies(url: String, response: okhttp3.Response) {
+    private fun syncCookies(url: String, response: Response) {
         val manager = CookieManager.getInstance()
         response.headers.values("Set-Cookie").forEach { raw ->
             var cookie = raw.replace(
@@ -150,8 +243,12 @@ object HyWebViewHelper {
                 "",
             )
             cookie = cookie.replace(
-                Regex(""";\s*Secure""", RegexOption.IGNORE_CASE),
+                Regex(""";\s*Secure(?=;|$)""", RegexOption.IGNORE_CASE),
                 "",
+            )
+            cookie = cookie.replace(
+                Regex(""";\s*SameSite=[^;]+""", RegexOption.IGNORE_CASE),
+                "; SameSite=Lax",
             )
             try {
                 manager.setCookie(url, cookie)
@@ -178,9 +275,24 @@ object HyWebViewHelper {
         return mime to charset
     }
 
+    private fun isSameOrSubdomain(host: String, base: String): Boolean {
+        val h = host.lowercase(Locale.ROOT)
+        val b = base.lowercase(Locale.ROOT)
+        return h == b || h.endsWith(".$b")
+    }
+
+    private fun hostOf(url: String): String? =
+        runCatching { URI(url).host }.getOrNull()
+
+    private fun resolveUrl(base: String, location: String): String =
+        runCatching { URI(base).resolve(location).toString() }.getOrNull() ?: location
+
     private fun failClosed(host: String, reason: String): WebResourceResponse {
         EchLog.e(TAG, "fail-closed host=$host reason=$reason")
-        val safeReason = reason.replace("<", "&lt;")
+        val safeReason = reason
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
         val page = """
             <!DOCTYPE html><html><head><meta charset="utf-8">
             <meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -201,24 +313,47 @@ object HyWebViewHelper {
         )
     }
 
-    private val client: OkHttpClient by lazy {
+    private val echClient: OkHttpClient by lazy {
         ConscryptEch.install()
         OkHttpClient.Builder()
             .sslSocketFactory(ConscryptEch.socketFactory, ConscryptEch.trustManager)
             .dns(EchDns())
-            .cookieJar(okhttp3.CookieJar.NO_COOKIES)
+            .cookieJar(CookieJar.NO_COOKIES)
+            .addInterceptor(MediaCdnRefererInterceptor())
             .addInterceptor(EchRetryInterceptor())
+            .followRedirects(false)
+            .followSslRedirects(false)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .build()
     }
 
-    private class DeletingFileInputStream(private val file: File) : FileInputStream(file) {
+    private val mediaCdnClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .dns(HDns())
+            .proxySelector(HProxySelector())
+            .cookieJar(CookieJar.NO_COOKIES)
+            .addInterceptor(MediaCdnRefererInterceptor())
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /**
+     * Streams OkHttp response bytes directly to WebView and guarantees the underlying
+     * OkHttp [Response] is closed once WebView finishes reading or cancels the stream.
+     */
+    private class ResponseClosingInputStream(
+        private val response: Response,
+    ) : FilterInputStream(response.body.byteStream()) {
         override fun close() {
             try {
                 super.close()
             } finally {
-                file.delete()
+                try {
+                    response.close()
+                } catch (_: Throwable) {
+                }
             }
         }
     }
