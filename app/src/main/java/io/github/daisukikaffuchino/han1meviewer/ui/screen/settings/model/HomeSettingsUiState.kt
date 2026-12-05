@@ -19,6 +19,7 @@ data class HomeSettingsUiState(
     val searchPagination: Boolean,
     val searchArtistIgnoreVideoType: Boolean,
     val disablePredictiveBack: Boolean,
+    val disablePredictiveBackEnabled: Boolean,
     val tabletMode: Boolean,
     val videoLandscapeLayoutStyle: String,
     val disableComments: Boolean,

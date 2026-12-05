@@ -65,11 +65,11 @@ internal fun InterfaceInteractionSettingsPage(
         )
         SettingSwitchItem(
             title = stringResource(R.string.disable_predictive_back_title),
-            summary = stringResource(R.string.temporarily_unavailable),
+            summary = stringResource(R.string.disable_predictive_back_summary),
             checked = state.disablePredictiveBack,
             iconRes = R.drawable.ic_swipe_right,
             onCheckedChange = onDisablePredictiveBackChange,
-            enabled = false,
+            enabled = state.disablePredictiveBackEnabled,
         )
         SettingSwitchItem(
             title = stringResource(R.string.tablet_mode),

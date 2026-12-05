@@ -625,6 +625,7 @@
     <string name="switch_site">切換網站</string>
     <string name="confirm_switch_site">確定要切換網站嗎？</string>
     <string name="disable_predictive_back_title">關閉預測性返回動畫</string>
+    <string name="disable_predictive_back_summary">鬆手後再觸發返回，僅支援 Android 13 以上版本</string>
     <string name="play_trailer">播放預告片</string>
     <string name="search_video_hint">請輸入關鍵字</string>
     <string name="recent_searches">最近搜尋</string>

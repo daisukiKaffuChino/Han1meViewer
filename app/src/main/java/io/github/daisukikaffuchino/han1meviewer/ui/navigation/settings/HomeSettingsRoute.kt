@@ -321,8 +321,12 @@ fun HomeSettingsRouteScreen(
         onSearchArtistIgnoreVideoTypeChange = {
             coroutineScope.launch { SettingsRepository.update { settings -> settings.copy(searchArtistIgnoreVideoType = it) } }
         },
-        onDisablePredictiveBackChange = {
-            coroutineScope.launch { SettingsRepository.update { settings -> settings.copy(disablePredictiveBack = it) } }
+        onDisablePredictiveBackChange = { enabled ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                coroutineScope.launch {
+                    SettingsRepository.update { settings -> settings.copy(disablePredictiveBack = enabled) }
+                }
+            }
         },
         onTabletModeChange = {
             coroutineScope.launch { SettingsRepository.update { settings -> settings.copy(tabletMode = it) } }
@@ -638,7 +642,9 @@ private fun buildHomeSettingsUiState(
         watchedProgressThreshold = SettingsRepository.watchedProgressThreshold,
         searchPagination = SettingsRepository.searchPagination,
         searchArtistIgnoreVideoType = SettingsRepository.searchArtistIgnoreVideoType,
-        disablePredictiveBack = SettingsRepository.disablePredictiveBack,
+        disablePredictiveBack = SettingsRepository.disablePredictiveBack &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+        disablePredictiveBackEnabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
         tabletMode = SettingsRepository.tabletMode,
         videoLandscapeLayoutStyle = SettingsRepository.videoLandscapeLayoutStyle.value,
         disableComments = SettingsRepository.current.disableComments,

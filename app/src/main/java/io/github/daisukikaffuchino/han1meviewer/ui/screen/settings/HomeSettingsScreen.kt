@@ -380,6 +380,7 @@ private fun previewHomeSettingsState() = HomeSettingsUiState(
     searchPagination = false,
     searchArtistIgnoreVideoType = false,
     disablePredictiveBack = false,
+    disablePredictiveBackEnabled = true,
     tabletMode = false,
     videoLandscapeLayoutStyle = "classic",
     disableComments = false,

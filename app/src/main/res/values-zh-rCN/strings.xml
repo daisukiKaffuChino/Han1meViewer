@@ -638,6 +638,7 @@
     <string name="switch_site">切换站点</string>
     <string name="confirm_switch_site">确定要切换站点吗？</string>
     <string name="disable_predictive_back_title">关闭预测性返回动画</string>
+    <string name="disable_predictive_back_summary">松手后再触发返回，仅支持 Android 13 以上</string>
     <string name="play_trailer">播放预告</string>
     <string name="search_video_hint">请输入关键词</string>
     <string name="recent_searches">最近搜索</string>
