@@ -29,6 +29,7 @@ class SystemPlaybackEngine(
     MediaPlayer.OnVideoSizeChangedListener,
     MediaPlayer.OnErrorListener {
     private val mutableState = MutableStateFlow(PlaybackEngineState())
+    private val mutableProgress = MutableStateFlow(PlaybackProgress())
     private var mediaPlayer: MediaPlayer? = null
     private var currentSurface: Surface? = null
     private var pendingRequest: PlaybackRequest? = null
@@ -38,10 +39,13 @@ class SystemPlaybackEngine(
     private var progressJob: Job? = null
 
     override val state: StateFlow<PlaybackEngineState> = mutableState.asStateFlow()
+    override val progress: StateFlow<PlaybackProgress> = mutableProgress.asStateFlow()
 
     override fun load(request: PlaybackRequest) {
         check(!released) { "Playback engine has already been released" }
         pendingRequest = request
+        progressJob?.cancel()
+        progressJob = null
         mediaPlayer?.apply {
             setSurface(null)
             reset()
@@ -54,12 +58,12 @@ class SystemPlaybackEngine(
             setOnVideoSizeChangedListener(this@SystemPlaybackEngine)
             setOnErrorListener(this@SystemPlaybackEngine)
             currentSurface?.let(::setSurface)
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .build()
-                )
+            setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .build()
+            )
             setDataSource(context, request.uri.toUri(), request.headers)
             isLooping = request.looping
             prepareAsync()
@@ -67,48 +71,66 @@ class SystemPlaybackEngine(
         mutableState.value = PlaybackEngineState(
             phase = PlaybackPhase.Preparing,
             isBuffering = true,
+            playbackSpeed = requestedSpeed,
         )
+        mutableProgress.value = PlaybackProgress(positionMs = request.startPositionMs.coerceAtLeast(0L))
     }
 
     override fun play() {
+        if (released) return
         mediaPlayer?.start()
         publishPlaybackState()
+        publishProgress()
     }
 
     override fun pause() {
+        if (released) return
         mediaPlayer?.pause()
         publishPlaybackState()
+        publishProgress()
     }
 
     override fun setLooping(looping: Boolean) {
+        if (released) return
         mediaPlayer?.isLooping = looping
     }
 
     override fun seekTo(positionMs: Long) {
-        mediaPlayer?.seekTo(positionMs.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
-        publishPlaybackState()
+        if (released) return
+        val target = positionMs.coerceIn(0L, Int.MAX_VALUE.toLong())
+        mediaPlayer?.seekTo(target.toInt())
+        mutableProgress.value = mutableProgress.value.copy(positionMs = target)
     }
 
     override fun setPlaybackSpeed(speed: Float) {
+        if (released) return
         requestedSpeed = speed.coerceIn(0.25f, 5f)
         if (mutableState.value.phase == PlaybackPhase.Ready) {
+            val wasPlaying = mediaPlayer?.isPlaying == true
             mediaPlayer?.playbackParams = PlaybackParams().setSpeed(requestedSpeed)
+            if (!wasPlaying) {
+                mediaPlayer?.pause()
+            }
         }
         mutableState.value = mutableState.value.copy(playbackSpeed = requestedSpeed)
     }
 
     override fun setVolume(volume: Float) {
-        mediaPlayer?.setVolume(volume.coerceIn(0f, 1f), volume.coerceIn(0f, 1f))
+        if (released) return
+        val safe = volume.coerceIn(0f, 1f)
+        mediaPlayer?.setVolume(safe, safe)
     }
 
     override fun attachSurface(surface: Surface) {
+        if (released) return
         currentSurface = surface
         mediaPlayer?.setSurface(surface)
     }
 
     override fun detachSurface(surface: Surface) {
-        if (currentSurface == surface) currentSurface = null
-        if (mediaPlayer != null && mediaPlayer?.isPlaying == true) {
+        if (released) return
+        if (currentSurface == surface) {
+            currentSurface = null
             mediaPlayer?.setSurface(null)
         }
     }
@@ -124,54 +146,82 @@ class SystemPlaybackEngine(
         progressJob?.cancel()
         scope.cancel()
         mutableState.value = PlaybackEngineState()
+        mutableProgress.value = PlaybackProgress()
     }
 
     override fun onPrepared(player: MediaPlayer) {
+        if (released) return
         val request = pendingRequest ?: return
+        val duration = player.duration.toLong().coerceAtLeast(0L)
         if (request.startPositionMs > 0L) {
-            val duration = player.duration.toLong().takeIf { it > 0L } ?: Long.MAX_VALUE
-            player.seekTo(request.startPositionMs.coerceIn(0L, duration).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+            val maxPos = if (duration > 0L) duration else Long.MAX_VALUE
+            player.seekTo(
+                request.startPositionMs
+                    .coerceIn(0L, maxPos)
+                    .coerceAtMost(Int.MAX_VALUE.toLong())
+                    .toInt()
+            )
         }
         player.playbackParams = PlaybackParams().setSpeed(requestedSpeed)
-        if (request.playWhenReady) player.start()
+        if (request.playWhenReady) {
+            player.start()
+        } else if (player.isPlaying) {
+            player.pause()
+        }
         mutableState.value = mutableState.value.copy(
             phase = PlaybackPhase.Ready,
             isPlaying = request.playWhenReady,
             isBuffering = false,
-            durationMs = player.duration.toLong().coerceAtLeast(0L),
+            playbackSpeed = requestedSpeed,
             hasRenderedFirstFrame = false,
+        )
+        mutableProgress.value = mutableProgress.value.copy(
+            positionMs = player.currentPosition.toLong().coerceAtLeast(0L),
+            durationMs = duration,
         )
         startProgressUpdates()
     }
 
     override fun onCompletion(player: MediaPlayer) {
+        if (released) return
         if (player.isLooping) {
             mutableState.value = mutableState.value.copy(
                 phase = PlaybackPhase.Ready,
                 isPlaying = true,
                 isBuffering = false,
-                positionMs = 0L,
             )
+            mutableProgress.value = mutableProgress.value.copy(positionMs = 0L)
             return
         }
         progressJob?.cancel()
+        progressJob = null
+        val duration = player.duration.toLong().coerceAtLeast(0L)
         mutableState.value = mutableState.value.copy(
             phase = PlaybackPhase.Ended,
             isPlaying = false,
             isBuffering = false,
-            positionMs = player.duration.toLong().coerceAtLeast(0L),
+        )
+        mutableProgress.value = mutableProgress.value.copy(
+            positionMs = duration,
+            durationMs = duration,
         )
     }
 
     override fun onBufferingUpdate(player: MediaPlayer, percent: Int) {
+        if (released) return
         val duration = player.duration.takeIf { it > 0 } ?: return
-        mutableState.value = mutableState.value.copy(
-            bufferedPositionMs = duration.toLong() * percent.coerceIn(0, 100) / 100L,
-            isBuffering = mutableState.value.phase == PlaybackPhase.Preparing && percent < 100,
+        val buffered = duration.toLong() * percent.coerceIn(0, 100) / 100L
+        mutableProgress.value = mutableProgress.value.copy(
+            durationMs = duration.toLong(),
+            bufferedPositionMs = buffered,
         )
+        if (mutableState.value.phase == PlaybackPhase.Preparing) {
+            mutableState.value = mutableState.value.copy(isBuffering = percent < 100)
+        }
     }
 
     override fun onVideoSizeChanged(player: MediaPlayer, width: Int, height: Int) {
+        if (released) return
         mutableState.value = mutableState.value.copy(
             videoWidth = width,
             videoHeight = height,
@@ -180,7 +230,9 @@ class SystemPlaybackEngine(
     }
 
     override fun onError(player: MediaPlayer, what: Int, extra: Int): Boolean {
+        if (released) return true
         progressJob?.cancel()
+        progressJob = null
         LogUtil.e(TAG, "Playback failed: what=$what extra=$extra")
         mutableState.value = mutableState.value.copy(
             phase = PlaybackPhase.Error,
@@ -193,24 +245,31 @@ class SystemPlaybackEngine(
 
     private fun publishPlaybackState() {
         val player = mediaPlayer ?: return
-        mutableState.value = mutableState.value.copy(
-            isPlaying = player.isPlaying,
+        if (released) return
+        mutableState.value = mutableState.value.copy(isPlaying = player.isPlaying)
+    }
+
+    private fun publishProgress() {
+        val player = mediaPlayer ?: return
+        if (released) return
+        mutableProgress.value = mutableProgress.value.copy(
             positionMs = player.currentPosition.toLong().coerceAtLeast(0L),
             durationMs = player.duration.toLong().coerceAtLeast(0L),
         )
     }
 
     private fun startProgressUpdates() {
-        if (progressJob?.isActive == true) return
+        if (released || progressJob?.isActive == true) return
         progressJob = scope.launch {
             while (isActive) {
-                publishPlaybackState()
-                delay(250L.milliseconds)
+                publishProgress()
+                delay(PROGRESS_UPDATE_INTERVAL_MS.milliseconds)
             }
         }
     }
 
     private companion object {
         const val TAG = "SystemPlaybackEngine"
+        const val PROGRESS_UPDATE_INTERVAL_MS = 200L
     }
 }

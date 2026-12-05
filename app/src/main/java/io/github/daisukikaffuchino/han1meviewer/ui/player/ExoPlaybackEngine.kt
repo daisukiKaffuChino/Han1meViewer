@@ -48,10 +48,12 @@ class ExoPlaybackEngine(
             addListener(this@ExoPlaybackEngine)
         }
     private val mutableState = MutableStateFlow(PlaybackEngineState())
+    private val mutableProgress = MutableStateFlow(PlaybackProgress())
     private var progressJob: Job? = null
     private var released = false
 
     override val state: StateFlow<PlaybackEngineState> = mutableState.asStateFlow()
+    override val progress: StateFlow<PlaybackProgress> = mutableProgress.asStateFlow()
 
     override fun load(request: PlaybackRequest) {
         check(!released) { "Playback engine has already been released" }
@@ -63,6 +65,7 @@ class ExoPlaybackEngine(
             videoHeight = 0,
             hasRenderedFirstFrame = false,
         )
+        mutableProgress.value = PlaybackProgress(positionMs = request.startPositionMs.coerceAtLeast(0L))
         player.repeatMode = if (request.looping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         player.setMediaSource(createMediaSource(request))
         player.prepare()
@@ -72,35 +75,45 @@ class ExoPlaybackEngine(
         player.playWhenReady = request.playWhenReady
         startProgressUpdates()
         publishState()
+        publishProgress()
     }
 
     override fun play() {
+        if (released) return
         player.play()
+        startProgressUpdates()
         publishState()
     }
 
     override fun pause() {
+        if (released) return
         player.pause()
         publishState()
+        publishProgress()
     }
 
     override fun setLooping(looping: Boolean) {
+        if (released) return
         player.repeatMode = if (looping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
     }
 
     override fun seekTo(positionMs: Long) {
+        if (released) return
         val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0L }
-        player.seekTo(positionMs.coerceIn(0L, duration ?: Long.MAX_VALUE))
-        publishState()
+        val target = positionMs.coerceIn(0L, duration ?: Long.MAX_VALUE)
+        player.seekTo(target)
+        mutableProgress.value = mutableProgress.value.copy(positionMs = target)
     }
 
     override fun setPlaybackSpeed(speed: Float) {
+        if (released) return
         val safeSpeed = speed.coerceIn(0.25f, 5f)
         player.playbackParameters = PlaybackParameters(safeSpeed)
         publishState()
     }
 
     override fun setVolume(volume: Float) {
+        if (released) return
         player.volume = volume.coerceIn(0f, 1f)
     }
 
@@ -123,18 +136,23 @@ class ExoPlaybackEngine(
         player.release()
         scope.cancel()
         mutableState.value = PlaybackEngineState()
+        mutableProgress.value = PlaybackProgress()
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
         publishState()
+        publishProgress()
+        if (playbackState == Player.STATE_ENDED || playbackState == Player.STATE_IDLE) {
+            progressJob?.cancel()
+            progressJob = null
+        } else {
+            startProgressUpdates()
+        }
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         publishState()
-    }
-
-    override fun onIsLoadingChanged(isLoading: Boolean) {
-        publishState()
+        publishProgress()
     }
 
     override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
@@ -151,6 +169,7 @@ class ExoPlaybackEngine(
 
     override fun onPlayerError(error: PlaybackException) {
         progressJob?.cancel()
+        progressJob = null
         LogUtil.e(TAG, "Playback failed", error)
         mutableState.value = mutableState.value.copy(
             phase = PlaybackPhase.Error,
@@ -161,10 +180,10 @@ class ExoPlaybackEngine(
     }
 
     private fun startProgressUpdates() {
-        if (progressJob?.isActive == true) return
+        if (released || progressJob?.isActive == true) return
         progressJob = scope.launch {
             while (isActive) {
-                publishState()
+                publishProgress()
                 delay(PROGRESS_UPDATE_INTERVAL_MS.milliseconds)
             }
         }
@@ -172,23 +191,31 @@ class ExoPlaybackEngine(
 
     private fun publishState(videoSize: VideoSize = player.videoSize) {
         if (released) return
-        val duration = player.duration.takeUnless { it == C.TIME_UNSET }?.coerceAtLeast(0L) ?: 0L
+        val buffering = player.playbackState == Player.STATE_BUFFERING
         mutableState.value = mutableState.value.copy(
             phase = when (player.playbackState) {
-                Player.STATE_BUFFERING -> PlaybackPhase.Preparing
+                Player.STATE_BUFFERING ->
+                    if (mutableState.value.hasRenderedFirstFrame) PlaybackPhase.Ready else PlaybackPhase.Preparing
                 Player.STATE_READY -> PlaybackPhase.Ready
                 Player.STATE_ENDED -> PlaybackPhase.Ended
                 else -> PlaybackPhase.Idle
             },
             isPlaying = player.isPlaying,
-            isBuffering = player.isLoading || player.playbackState == Player.STATE_BUFFERING,
-            positionMs = player.currentPosition.coerceAtLeast(0L),
-            durationMs = duration,
-            bufferedPositionMs = player.bufferedPosition.coerceAtLeast(0L),
+            isBuffering = buffering,
             playbackSpeed = player.playbackParameters.speed,
             videoWidth = (videoSize.width * videoSize.pixelWidthHeightRatio).toInt(),
             videoHeight = videoSize.height,
             errorMessage = null,
+        )
+    }
+
+    private fun publishProgress() {
+        if (released) return
+        val duration = player.duration.takeUnless { it == C.TIME_UNSET }?.coerceAtLeast(0L) ?: 0L
+        mutableProgress.value = PlaybackProgress(
+            positionMs = player.currentPosition.coerceAtLeast(0L),
+            durationMs = duration,
+            bufferedPositionMs = player.bufferedPosition.coerceAtLeast(0L),
         )
     }
 
@@ -207,7 +234,7 @@ class ExoPlaybackEngine(
 
     private companion object {
         const val TAG = "ExoPlaybackEngine"
-        const val PROGRESS_UPDATE_INTERVAL_MS = 250L
+        const val PROGRESS_UPDATE_INTERVAL_MS = 200L
         const val MIB = 1024 * 1024
 
         /** 起播只需要 1 秒缓冲，卡顿后重新起播需要 2 秒。 */

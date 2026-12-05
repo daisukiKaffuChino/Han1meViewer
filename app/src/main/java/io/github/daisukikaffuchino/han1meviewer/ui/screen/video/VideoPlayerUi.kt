@@ -60,12 +60,13 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.rememberSliderState
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -86,6 +87,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -98,6 +100,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.DrawableCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.mediarouter.app.MediaRouteButton
 import coil3.compose.AsyncImage
 import com.google.android.gms.cast.framework.CastButtonFactory
@@ -108,13 +111,17 @@ import io.github.daisukikaffuchino.han1meviewer.ui.component.FilledTonalButton
 import io.github.daisukikaffuchino.han1meviewer.ui.component.FilledTonalIconButton
 import io.github.daisukikaffuchino.han1meviewer.ui.component.IconButton
 import io.github.daisukikaffuchino.han1meviewer.ui.player.PlaybackEngine
+import io.github.daisukikaffuchino.han1meviewer.ui.player.PlaybackProgress
 import io.github.daisukikaffuchino.han1meviewer.ui.player.PlaybackQuality
 import io.github.daisukikaffuchino.han1meviewer.ui.player.PlayerDefaults
+import io.github.daisukikaffuchino.han1meviewer.ui.player.formatPlaybackTime
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.ComponentPreview
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.HanimeDefaults
 import io.github.daisukikaffuchino.utils.SonnerToast
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.util.Date
 import kotlin.math.abs
@@ -125,12 +132,9 @@ import kotlin.time.Duration.Companion.milliseconds
 fun VideoPlayerUi(
     modifier: Modifier = Modifier,
     playbackEngine: PlaybackEngine? = null,
+    progressFlow: StateFlow<PlaybackProgress> = remember { MutableStateFlow(PlaybackProgress()) },
     posterUrl: String? = null,
     title: String,
-    currentTime: String,
-    totalTime: String,
-    progress: Float,
-    bufferedProgress: Float,
     currentVolume: Float,
     currentBrightness: Float,
     showControls: Boolean = true,
@@ -170,6 +174,8 @@ fun VideoPlayerUi(
     hKeyframeOptions: List<String> = emptyList(),
     hKeyframes: List<HKeyframeEntity.Keyframe> = emptyList(),
     isHKeyframeLocal: Boolean = false,
+    countdownRemindMs: Long = PlayerDefaults.DEFAULT_COUNTDOWN_SECONDS * 1000L,
+    showCommentWhenCountdown: Boolean = true,
     onHKeyframeSelected: (Int) -> Unit = {},
     onHKeyframeUpdated: (HKeyframeEntity.Keyframe, HKeyframeEntity.Keyframe) -> Unit = { _, _ -> },
     onHKeyframeDeleted: (HKeyframeEntity.Keyframe) -> Unit = {},
@@ -180,12 +186,13 @@ fun VideoPlayerUi(
     onBrightnessChange: (Float) -> Unit = {},
     onProgressGesture: (Float) -> Unit = onProgressChange,
     progressGestureSensitivity: Float = PlayerDefaults.DEFAULT_PROGRESS_SLIDE_SENSITIVITY.toFloat(),
-    countdownLabel: String? = null,
     videoAspectRatio: Float = 16f / 9f,
 ) {
     var showControlsState by remember { mutableStateOf(true) }
+    var isSliderDragging by remember { mutableStateOf(false) }
     var gestureType by remember { mutableStateOf<GestureIndicatorType?>(null) }
     var gesturePercent by remember { mutableFloatStateOf(0.5f) }
+    var gesturePreviewText by remember { mutableStateOf<String?>(null) }
     var dragStartedOnLeft by remember { mutableStateOf(true) }
     var progressDirection by remember { mutableStateOf<ProgressGestureDirection?>(null) }
     var isProgressGestureActive by remember { mutableStateOf(false) }
@@ -197,6 +204,7 @@ fun VideoPlayerUi(
     var unlockButtonTimeoutToken by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val view = LocalView.current
+    val edgeExclusionPx = with(LocalDensity.current) { GESTURE_EDGE_EXCLUSION_DP.dp.toPx() }
     var deviceTime by remember(context) {
         mutableStateOf(DateFormat.getTimeFormat(context).format(Date()))
     }
@@ -208,8 +216,8 @@ fun VideoPlayerUi(
         }
     }
 
-    LaunchedEffect(showControlsState, isPlaying, activeSidePanel) {
-        if (showControlsState && isPlaying && activeSidePanel == null) {
+    LaunchedEffect(showControlsState, isPlaying, activeSidePanel, isSliderDragging) {
+        if (showControlsState && isPlaying && activeSidePanel == null && !isSliderDragging) {
             delay(3000.milliseconds)
             showControlsState = false
         }
@@ -224,7 +232,7 @@ fun VideoPlayerUi(
         selectedQuality ?: qualities.lastOrNull()?.label
         ?: stringResource(R.string.player_auto_quality)
     val qualitySelectedIndex = qualities.indexOfFirst { it.label == resolvedQualityLabel }
-    val latestProgress by rememberUpdatedState(progress)
+    val latestProgressFlow by rememberUpdatedState(progressFlow)
     val latestVolume by rememberUpdatedState(currentVolume)
     val latestBrightness by rememberUpdatedState(currentBrightness)
     val latestProgressSensitivity by rememberUpdatedState(progressGestureSensitivity)
@@ -234,6 +242,7 @@ fun VideoPlayerUi(
     val latestIsPlaying by rememberUpdatedState(isPlaying)
     val latestOnLongPressStart by rememberUpdatedState(onLongPressStart)
     val latestOnLongPressEnd by rememberUpdatedState(onLongPressEnd)
+    val latestEdgeExclusionPx by rememberUpdatedState(edgeExclusionPx)
 
     LaunchedEffect(isPlaying) {
         if (!isPlaying) isLongPressSpeedActive = false
@@ -336,7 +345,7 @@ fun VideoPlayerUi(
             }
 
             if (playbackEngine != null && !isCasting) {
-                key(playbackEngine, safeAspectRatio) {
+                key(playbackEngine) {
                     Box(
                         modifier = videoModifier
                             .background(Color.Black)
@@ -356,9 +365,7 @@ fun VideoPlayerUi(
                                             width: Int,
                                             height: Int,
                                         ) {
-                                            if (playbackEngine is io.github.daisukikaffuchino.han1meviewer.ui.player.MpvPlaybackEngine) {
-                                                playbackEngine.updateSurfaceSize(width, height)
-                                            }
+                                            playbackEngine.updateSurfaceSize(width, height)
                                         }
 
                                         override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -400,23 +407,47 @@ fun VideoPlayerUi(
                 .pointerInput(isLocked) {
                     if (!isLocked) {
                         var gestureStartProgress = 0f
+                        var gestureDurationMs = 0L
                         var gestureStartVolume = 0f
                         var gestureStartBrightness = 0f
                         var longPressOwnsDrag = false
+                        var ignoreDrag = false
                         detectDragGestures(
                             onDragStart = { offset ->
                                 longPressOwnsDrag = isLongPressSpeedActive
                                 if (longPressOwnsDrag) {
+                                    ignoreDrag = false
                                     gestureType = null
+                                    gesturePreviewText = null
+                                    progressDirection = null
+                                    isProgressGestureActive = false
+                                    return@detectDragGestures
+                                }
+                                // 避让屏幕边缘，防止与系统下拉通知栏或预测性侧滑返回手势冲突
+                                val margin = latestEdgeExclusionPx
+                                val inEdgeZone = offset.x < margin ||
+                                        offset.x > size.width - margin ||
+                                        offset.y < margin ||
+                                        offset.y > size.height - margin
+                                ignoreDrag = inEdgeZone
+                                if (ignoreDrag) {
+                                    gestureType = null
+                                    gesturePreviewText = null
                                     progressDirection = null
                                     isProgressGestureActive = false
                                     return@detectDragGestures
                                 }
                                 dragStartedOnLeft = offset.x < size.width / 2f
                                 gestureType = null
+                                gesturePreviewText = null
                                 progressDirection = null
                                 isProgressGestureActive = false
-                                gestureStartProgress = latestProgress
+                                val progressSnapshot = latestProgressFlow.value
+                                gestureDurationMs = progressSnapshot.durationMs
+                                gestureStartProgress = playbackProgressFraction(
+                                    progressSnapshot.positionMs,
+                                    progressSnapshot.durationMs,
+                                )
                                 gestureStartVolume = latestVolume
                                 gestureStartBrightness = latestBrightness
                             },
@@ -429,8 +460,16 @@ fun VideoPlayerUi(
                                     }
                                     latestOnLongPressEnd()
                                     longPressOwnsDrag = false
+                                } else if (!ignoreDrag &&
+                                    gestureType == GestureIndicatorType.Progress &&
+                                    gestureDurationMs > 0L
+                                ) {
+                                    // 横滑进度手势仅在松手时提交一次 seek，避免拖动过程高频重缓冲
+                                    latestOnProgressGesture(gesturePercent)
                                 }
+                                ignoreDrag = false
                                 gestureType = null
+                                gesturePreviewText = null
                                 isProgressGestureActive = false
                             },
                             onDragCancel = {
@@ -440,15 +479,20 @@ fun VideoPlayerUi(
                                     latestOnLongPressEnd()
                                     longPressOwnsDrag = false
                                 }
+                                ignoreDrag = false
                                 gestureType = null
+                                gesturePreviewText = null
                                 isProgressGestureActive = false
                             },
                             onDrag = { _, dragAmount ->
-                                if (longPressOwnsDrag || isLongPressSpeedActive) {
+                                if (ignoreDrag || longPressOwnsDrag || isLongPressSpeedActive) {
                                     return@detectDragGestures
                                 }
                                 val type =
                                     gestureType ?: if (abs(dragAmount.x) > abs(dragAmount.y)) {
+                                        if (gestureDurationMs <= 0L) {
+                                            return@detectDragGestures
+                                        }
                                         GestureIndicatorType.Progress
                                     } else if (dragStartedOnLeft) {
                                         GestureIndicatorType.Brightness
@@ -487,9 +531,17 @@ fun VideoPlayerUi(
                                 }
                                 gesturePercent = next
                                 when (type) {
-                                    GestureIndicatorType.Brightness -> latestOnBrightnessChange(next)
-                                    GestureIndicatorType.Volume -> latestOnVolumeChange(next)
-                                    GestureIndicatorType.Progress -> latestOnProgressGesture(next)
+                                    GestureIndicatorType.Brightness -> {
+                                        gesturePreviewText = null
+                                        latestOnBrightnessChange(next)
+                                    }
+                                    GestureIndicatorType.Volume -> {
+                                        gesturePreviewText = null
+                                        latestOnVolumeChange(next)
+                                    }
+                                    GestureIndicatorType.Progress -> {
+                                        gesturePreviewText = formatPlaybackTime((gestureDurationMs * next).toLong())
+                                    }
                                 }
                             },
                         )
@@ -503,6 +555,7 @@ fun VideoPlayerUi(
                 type = type,
                 percent = gesturePercent,
                 progressDirection = progressDirection,
+                text = gesturePreviewText,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -803,7 +856,7 @@ fun VideoPlayerUi(
                         activeSidePanel == null &&
                         gestureType == null &&
                         !isPlaybackEnded &&
-                        (!isPlaying || effectiveShowControls),
+                        (!isPlaying || effectiveShowControls || showLoading),
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
@@ -935,100 +988,20 @@ fun VideoPlayerUi(
                 }
 
                 /**
-                 * Content
+                 * Content（独立子组合：高频进度流仅在此处收集，避免每 200ms 带动整个播放器重组）
                  */
-                Column(
-                    modifier = Modifier.padding(
-                        horizontal = 12.dp,
-                        vertical = 6.dp
-                    )
-                ) {
-
-                    /**
-                     * Ultra Thin Slider
-                     */
-                    PlayerSlider(
-                        value = progress,
-                        buffered = bufferedProgress,
-                        onValueChange = onProgressChange,
-                        modifier = Modifier.height(12.dp)
-                    )
-
-                    /**
-                     * Bottom Controls
-                     */
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(30.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-
-                        /**
-                         * Play
-                         */
-                        IconButton(
-                            onClick = onPlayClick,
-                            modifier = Modifier.size(26.dp)
-                        ) {
-                            Icon(
-                                painter = if (isPlaying)
-                                    painterResource(R.drawable.ic_pause)
-                                else
-                                    painterResource(R.drawable.ic_play_arrow),
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(4.dp))
-
-                        /**
-                         * Time
-                         */
-                        Text(
-                            text = stringResource(
-                                R.string.player_time_format,
-                                currentTime,
-                                totalTime
-                            ),
-                            color = Color.White.copy(alpha = 0.88f),
-                            style = MaterialTheme.typography.labelSmall
-                        )
-
-                        Spacer(modifier = Modifier.weight(1f))
-
-                        PlayerMenuChip(
-                            label = stringResource(R.string.player_speed_format, playbackSpeed),
-                            onClick = { activeSidePanel = PlayerSidePanel.Speed },
-                        )
-
-                        Spacer(modifier = Modifier.width(6.dp))
-
-                        PlayerMenuChip(
-                            label = resolvedQualityLabel,
-                            onClick = { activeSidePanel = PlayerSidePanel.Quality },
-                        )
-
-                        Spacer(modifier = Modifier.width(2.dp))
-
-                        /**
-                         * Fullscreen
-                         */
-                        IconButton(
-                            onClick = onFullscreenClick,
-                            modifier = Modifier.size(26.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_fullscreen),
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
+                PlayerBottomControlContent(
+                    progressFlow = progressFlow,
+                    isPlaying = isPlaying,
+                    playbackSpeed = playbackSpeed,
+                    resolvedQualityLabel = resolvedQualityLabel,
+                    onPlayClick = onPlayClick,
+                    onSeekCommit = onProgressChange,
+                    onSliderDraggingChange = { isSliderDragging = it },
+                    onSpeedClick = { activeSidePanel = PlayerSidePanel.Speed },
+                    onQualityClick = { activeSidePanel = PlayerSidePanel.Quality },
+                    onFullscreenClick = onFullscreenClick,
+                )
             }
         }
 
@@ -1135,33 +1108,21 @@ fun VideoPlayerUi(
         }
 
         /**
-         * Timer
+         * Timer（局部收集进度流：仅全屏且开启关键帧并存在关键帧时才订阅）
          */
-        AnimatedVisibility(
-            visible = countdownLabel != null && activeSidePanel == null,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(
-                    top = 90.dp,
-                    start = 12.dp
-                ),
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.18f)
-            ) {
-                Text(
-                    text = countdownLabel.orEmpty(),
-                    modifier = Modifier.padding(
-                        horizontal = 12.dp,
-                        vertical = 8.dp
+        if (isFullscreen && isHKeyframesEnabled && hKeyframes.isNotEmpty() && activeSidePanel == null) {
+            PlayerCountdownBadge(
+                progressFlow = progressFlow,
+                hKeyframes = hKeyframes,
+                countdownRemindMs = countdownRemindMs,
+                showCommentWhenCountdown = showCommentWhenCountdown,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(
+                        top = 90.dp,
+                        start = 12.dp
                     ),
-                    color = Color.White,
-                    fontSize = 22.sp
-                )
-            }
+            )
         }
 
         AnimatedVisibility(
@@ -1558,17 +1519,210 @@ private fun BoxScope.PlayerSidePanelSheet(
 }
 
 @Composable
+private fun PlayerBottomControlContent(
+    progressFlow: StateFlow<PlaybackProgress>,
+    isPlaying: Boolean,
+    playbackSpeed: Float,
+    resolvedQualityLabel: String,
+    onPlayClick: () -> Unit,
+    onSeekCommit: (Float) -> Unit,
+    onSliderDraggingChange: (Boolean) -> Unit,
+    onSpeedClick: () -> Unit,
+    onQualityClick: () -> Unit,
+    onFullscreenClick: () -> Unit,
+) {
+    val playbackProgress by progressFlow.collectAsStateWithLifecycle()
+    var draggingProgress by remember { mutableStateOf<Float?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose { onSliderDraggingChange(false) }
+    }
+
+    val durationMs = playbackProgress.durationMs
+    val actualProgress = playbackProgressFraction(playbackProgress.positionMs, durationMs)
+    val bufferedProgress = playbackProgressFraction(playbackProgress.bufferedPositionMs, durationMs)
+    val displayedProgress = draggingProgress ?: actualProgress
+    val displayedPositionMs = draggingProgress?.let { (durationMs * it).toLong() }
+        ?: playbackProgress.positionMs
+
+    Column(
+        modifier = Modifier.padding(
+            horizontal = 12.dp,
+            vertical = 6.dp
+        )
+    ) {
+        /**
+         * Ultra Thin Slider（拖动中仅预览目标时间，松手再触发一次 seek）
+         */
+        PlayerSlider(
+            value = displayedProgress,
+            buffered = bufferedProgress,
+            onValueChange = { next ->
+                if (durationMs > 0L) {
+                    if (draggingProgress == null) {
+                        onSliderDraggingChange(true)
+                    }
+                    draggingProgress = next.coerceIn(0f, 1f)
+                }
+            },
+            onValueChangeFinished = {
+                val target = draggingProgress
+                draggingProgress = null
+                onSliderDraggingChange(false)
+                if (target != null && durationMs > 0L) {
+                    onSeekCommit(target)
+                }
+            },
+            modifier = Modifier.height(12.dp)
+        )
+
+        /**
+         * Bottom Controls
+         */
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(30.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onPlayClick,
+                modifier = Modifier.size(26.dp)
+            ) {
+                Icon(
+                    painter = if (isPlaying)
+                        painterResource(R.drawable.ic_pause)
+                    else
+                        painterResource(R.drawable.ic_play_arrow),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(4.dp))
+
+            Text(
+                text = stringResource(
+                    R.string.player_time_format,
+                    formatPlaybackTime(displayedPositionMs),
+                    formatPlaybackTime(durationMs)
+                ),
+                color = Color.White.copy(alpha = 0.88f),
+                style = MaterialTheme.typography.labelSmall
+            )
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            PlayerMenuChip(
+                label = stringResource(R.string.player_speed_format, playbackSpeed),
+                onClick = onSpeedClick,
+            )
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            PlayerMenuChip(
+                label = resolvedQualityLabel,
+                onClick = onQualityClick,
+            )
+
+            Spacer(modifier = Modifier.width(2.dp))
+
+            IconButton(
+                onClick = onFullscreenClick,
+                modifier = Modifier.size(26.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_fullscreen),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerCountdownBadge(
+    progressFlow: StateFlow<PlaybackProgress>,
+    hKeyframes: List<HKeyframeEntity.Keyframe>,
+    countdownRemindMs: Long,
+    showCommentWhenCountdown: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val playbackProgress by progressFlow.collectAsStateWithLifecycle()
+    val countdownLabel = remember(
+        playbackProgress.positionMs,
+        hKeyframes,
+        countdownRemindMs,
+        showCommentWhenCountdown,
+    ) {
+        hKeyframes.mapIndexedNotNull { index, keyframe ->
+            val remaining = keyframe.position - playbackProgress.positionMs
+            if (remaining in 0L until countdownRemindMs) {
+                val seconds = remaining / 1000L
+                val time = if (seconds >= 1L) {
+                    (seconds + 1L).toString()
+                } else {
+                    "%.1f".format(remaining / 1000f)
+                }
+                if (showCommentWhenCountdown && !keyframe.prompt.isNullOrBlank()) {
+                    "#${index + 1} ${keyframe.prompt}\n$time"
+                } else {
+                    time
+                }
+            } else {
+                null
+            }
+        }.firstOrNull()
+    }
+
+    AnimatedVisibility(
+        visible = countdownLabel != null,
+        modifier = modifier,
+        enter = fadeIn(),
+        exit = fadeOut(),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.18f)
+        ) {
+            Text(
+                text = countdownLabel.orEmpty(),
+                modifier = Modifier.padding(
+                    horizontal = 12.dp,
+                    vertical = 8.dp
+                ),
+                color = Color.White,
+                fontSize = 22.sp
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
 fun PlayerSlider(
     value: Float,
     buffered: Float,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    onValueChangeFinished: (() -> Unit)? = null,
 ) {
-    val sliderState = rememberSliderState(value = value)
-    sliderState.value = value
+    val sliderState = remember { SliderState(value.coerceIn(0f, 1f)) }
+    LaunchedEffect(value) {
+        if (!sliderState.isDragging) {
+            sliderState.value = value.coerceIn(0f, 1f)
+        }
+    }
     Slider(
         state = sliderState,
-        onValueChange = onValueChange,
+        onValueChange = { next ->
+            sliderState.value = next
+            onValueChange(next)
+        },
+        onValueChangeFinished = onValueChangeFinished,
         modifier = modifier,
 
         /**
@@ -1650,7 +1804,7 @@ fun PlayerSlider(
                  */
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(value.coerceIn(0f, 1f))
+                        .fillMaxWidth(sliderState.value.coerceIn(0f, 1f))
                         .height(3.dp)
                         .clip(RoundedCornerShape(100))
                         .background(
@@ -1666,6 +1820,11 @@ fun PlayerSlider(
         }
     )
 }
+
+private fun playbackProgressFraction(positionMs: Long, durationMs: Long): Float =
+    if (durationMs <= 0L) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+
+private const val GESTURE_EDGE_EXCLUSION_DP = 24f
 
 enum class GestureIndicatorType {
     Brightness,
@@ -1826,6 +1985,7 @@ private fun GestureIndicatorOverlay(
                     Text(
                         text = displayText,
                         color = Color.White,
+                        maxLines = 1,
                         style = MaterialTheme.typography.headlineSmall
                     )
                 }
@@ -1921,12 +2081,18 @@ private fun VideoPlayerUiPreviewContent(
     showLoading: Boolean = false,
     showRetry: Boolean = false,
 ) {
+    val previewProgress = remember {
+        MutableStateFlow(
+            PlaybackProgress(
+                positionMs = VideoPlayerUiPreviewData.positionMs,
+                durationMs = VideoPlayerUiPreviewData.durationMs,
+                bufferedPositionMs = VideoPlayerUiPreviewData.bufferedPositionMs,
+            )
+        )
+    }
     VideoPlayerUi(
         title = VideoPlayerUiPreviewData.title,
-        currentTime = VideoPlayerUiPreviewData.currentTime,
-        totalTime = VideoPlayerUiPreviewData.totalTime,
-        progress = VideoPlayerUiPreviewData.progress,
-        bufferedProgress = VideoPlayerUiPreviewData.bufferedProgress,
+        progressFlow = previewProgress,
         currentVolume = 0.7f,
         currentBrightness = 0.65f,
         isFullscreen = isFullscreen,
@@ -1947,8 +2113,7 @@ private fun VideoPlayerUiPreviewContent(
 
 private object VideoPlayerUiPreviewData {
     const val title = "视频标题标题标题标题"
-    const val currentTime = "12:36"
-    const val totalTime = "24:12"
-    const val progress = 0.45f
-    const val bufferedProgress = 0.72f
+    const val positionMs = 756_000L
+    const val durationMs = 1_452_000L
+    const val bufferedPositionMs = 1_045_000L
 }

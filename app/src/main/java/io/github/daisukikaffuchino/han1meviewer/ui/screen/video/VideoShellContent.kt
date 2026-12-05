@@ -32,7 +32,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,8 +53,10 @@ import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.logic.entity.HKeyframeEntity
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeInfo
 import io.github.daisukikaffuchino.han1meviewer.ui.player.PlaybackEngine
+import io.github.daisukikaffuchino.han1meviewer.ui.player.PlaybackProgress
 import io.github.daisukikaffuchino.han1meviewer.ui.player.PlaybackQuality
 import io.github.daisukikaffuchino.utils.VibrationUtil
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
 
 data class ClassicTabletLayoutConfig(
@@ -61,6 +66,66 @@ data class ClassicTabletLayoutConfig(
     val onOpenVideo: (HanimeInfo) -> Unit,
 )
 
+private data class VideoPlayerSlotProps(
+    val playbackEngine: PlaybackEngine,
+    val progressFlow: StateFlow<PlaybackProgress>,
+    val posterUrl: String?,
+    val title: String,
+    val currentVolume: Float,
+    val currentBrightness: Float,
+    val isFullscreen: Boolean,
+    val isInPipMode: Boolean,
+    val isPlaying: Boolean,
+    val isLooping: Boolean,
+    val isPlaybackEnded: Boolean,
+    val showCastButton: Boolean,
+    val isCasting: Boolean,
+    val castDeviceName: String?,
+    val isLocked: Boolean,
+    val showPoster: Boolean,
+    val showLoading: Boolean,
+    val showRetry: Boolean,
+    val showResumeButton: Boolean,
+    val onPlayClick: () -> Unit,
+    val onLoopToggle: () -> Unit,
+    val onReplay: () -> Unit,
+    val onBackClick: () -> Unit,
+    val onHomeClick: () -> Unit,
+    val onFullscreenClick: () -> Unit,
+    val onLockClick: () -> Unit,
+    val onProgressChange: (Float) -> Unit,
+    val onRetry: () -> Unit,
+    val onResumeClick: () -> Unit,
+    val qualities: List<PlaybackQuality>,
+    val selectedQuality: String?,
+    val onQualitySelected: (Int) -> Unit,
+    val playbackSpeed: Float,
+    val onPlaybackSpeedSelected: (Float) -> Unit,
+    val superResolutionLabel: String,
+    val superResolutionOptions: List<String>,
+    val selectedSuperResolutionIndex: Int,
+    val onSuperResolutionSelected: (Int) -> Unit,
+    val hKeyframeLabel: String,
+    val isHKeyframesEnabled: Boolean,
+    val hKeyframeOptions: List<String>,
+    val hKeyframes: List<HKeyframeEntity.Keyframe>,
+    val isHKeyframeLocal: Boolean,
+    val countdownRemindMs: Long,
+    val showCommentWhenCountdown: Boolean,
+    val onHKeyframeSelected: (Int) -> Unit,
+    val onHKeyframeUpdated: (HKeyframeEntity.Keyframe, HKeyframeEntity.Keyframe) -> Unit,
+    val onHKeyframeDeleted: (HKeyframeEntity.Keyframe) -> Unit,
+    val onHKeyframeLongPress: () -> Unit,
+    val onLongPressStart: () -> Unit,
+    val onLongPressEnd: () -> Unit,
+    val onVolumeChange: (Float) -> Unit,
+    val onBrightnessChange: (Float) -> Unit,
+    val onProgressGesture: (Float) -> Unit,
+    val progressGestureSensitivity: Float,
+    val videoAspectRatio: Float,
+    val onPlayerBoundsChanged: (Rect) -> Unit,
+)
+
 @Composable
 fun VideoShellContent(
     isTabletMode: Boolean,
@@ -68,12 +133,9 @@ fun VideoShellContent(
     isFullscreen: Boolean,
     playerHeightDp: Dp?,
     playbackEngine: PlaybackEngine,
+    progressFlow: StateFlow<PlaybackProgress>,
     posterUrl: String?,
     title: String,
-    currentTime: String,
-    totalTime: String,
-    progress: Float,
-    bufferedProgress: Float,
     currentVolume: Float,
     currentBrightness: Float,
     isPlaying: Boolean,
@@ -111,6 +173,8 @@ fun VideoShellContent(
     hKeyframeOptions: List<String>,
     hKeyframes: List<HKeyframeEntity.Keyframe>,
     isHKeyframeLocal: Boolean,
+    countdownRemindMs: Long,
+    showCommentWhenCountdown: Boolean,
     onHKeyframeSelected: (Int) -> Unit,
     onHKeyframeUpdated: (HKeyframeEntity.Keyframe, HKeyframeEntity.Keyframe) -> Unit,
     onHKeyframeDeleted: (HKeyframeEntity.Keyframe) -> Unit,
@@ -121,7 +185,6 @@ fun VideoShellContent(
     onBrightnessChange: (Float) -> Unit,
     onProgressGesture: (Float) -> Unit,
     progressGestureSensitivity: Float,
-    countdownLabel: String?,
     videoAspectRatio: Float,
     onPlayerBoundsChanged: (Rect) -> Unit,
     tabsContent: @Composable () -> Unit,
@@ -134,6 +197,144 @@ fun VideoShellContent(
     val showSideRelated = isTabletLandscape && !isInPipMode && !isFullscreen
     val showClassicSideRelated = showSideRelated && classicTabletLayout != null
     var isSideRelatedCollapsed by rememberSaveable { mutableStateOf(false) }
+
+    val latestPlayerProps = rememberUpdatedState(
+        VideoPlayerSlotProps(
+            playbackEngine = playbackEngine,
+            progressFlow = progressFlow,
+            posterUrl = posterUrl,
+            title = title,
+            currentVolume = currentVolume,
+            currentBrightness = currentBrightness,
+            isFullscreen = isFullscreen,
+            isInPipMode = isInPipMode,
+            isPlaying = isPlaying,
+            isLooping = isLooping,
+            isPlaybackEnded = isPlaybackEnded,
+            showCastButton = showCastButton,
+            isCasting = isCasting,
+            castDeviceName = castDeviceName,
+            isLocked = isLocked,
+            showPoster = showPoster,
+            showLoading = showLoading,
+            showRetry = showRetry,
+            showResumeButton = showResumeButton,
+            onPlayClick = onPlayClick,
+            onLoopToggle = onLoopToggle,
+            onReplay = onReplay,
+            onBackClick = onBackClick,
+            onHomeClick = onHomeClick,
+            onFullscreenClick = onFullscreenClick,
+            onLockClick = onLockClick,
+            onProgressChange = onProgressChange,
+            onRetry = onRetry,
+            onResumeClick = onResumeClick,
+            qualities = qualities,
+            selectedQuality = selectedQuality,
+            onQualitySelected = onQualitySelected,
+            playbackSpeed = playbackSpeed,
+            onPlaybackSpeedSelected = onPlaybackSpeedSelected,
+            superResolutionLabel = superResolutionLabel,
+            superResolutionOptions = superResolutionOptions,
+            selectedSuperResolutionIndex = selectedSuperResolutionIndex,
+            onSuperResolutionSelected = onSuperResolutionSelected,
+            hKeyframeLabel = hKeyframeLabel,
+            isHKeyframesEnabled = isHKeyframesEnabled,
+            hKeyframeOptions = hKeyframeOptions,
+            hKeyframes = hKeyframes,
+            isHKeyframeLocal = isHKeyframeLocal,
+            countdownRemindMs = countdownRemindMs,
+            showCommentWhenCountdown = showCommentWhenCountdown,
+            onHKeyframeSelected = onHKeyframeSelected,
+            onHKeyframeUpdated = onHKeyframeUpdated,
+            onHKeyframeDeleted = onHKeyframeDeleted,
+            onHKeyframeLongPress = onHKeyframeLongPress,
+            onLongPressStart = onLongPressStart,
+            onLongPressEnd = onLongPressEnd,
+            onVolumeChange = onVolumeChange,
+            onBrightnessChange = onBrightnessChange,
+            onProgressGesture = onProgressGesture,
+            progressGestureSensitivity = progressGestureSensitivity,
+            videoAspectRatio = videoAspectRatio,
+            onPlayerBoundsChanged = onPlayerBoundsChanged,
+        )
+    )
+
+    // 跨手机竖屏 / 全屏 / 平板分栏搬运同一 VideoPlayerUi（含 SurfaceView），避免切布局时销毁重建表面
+    val movablePlayer = remember {
+        movableContentOf<Modifier> { slotModifier ->
+            val p = latestPlayerProps.value
+            VideoPlayerUi(
+                modifier = slotModifier.onGloballyPositioned { coordinates ->
+                    val bounds = coordinates.boundsInWindow()
+                    p.onPlayerBoundsChanged(
+                        Rect(
+                            bounds.left.roundToInt(),
+                            bounds.top.roundToInt(),
+                            bounds.right.roundToInt(),
+                            bounds.bottom.roundToInt(),
+                        )
+                    )
+                },
+                playbackEngine = p.playbackEngine,
+                progressFlow = p.progressFlow,
+                posterUrl = p.posterUrl,
+                title = p.title,
+                currentVolume = p.currentVolume,
+                currentBrightness = p.currentBrightness,
+                isFullscreen = p.isFullscreen,
+                isPlaying = p.isPlaying,
+                isLooping = p.isLooping,
+                isPlaybackEnded = p.isPlaybackEnded,
+                showCastButton = p.showCastButton,
+                isCasting = p.isCasting,
+                castDeviceName = p.castDeviceName,
+                isLocked = p.isLocked || p.isInPipMode,
+                showPoster = p.showPoster,
+                showControls = !p.isInPipMode,
+                showLoading = p.showLoading,
+                showRetry = p.showRetry,
+                showResumeButton = p.showResumeButton,
+                onPlayClick = p.onPlayClick,
+                onLoopToggle = p.onLoopToggle,
+                onReplay = p.onReplay,
+                onBackClick = p.onBackClick,
+                onHomeClick = p.onHomeClick,
+                onFullscreenClick = p.onFullscreenClick,
+                onLockClick = p.onLockClick,
+                onProgressChange = p.onProgressChange,
+                onRetry = p.onRetry,
+                onResumeClick = p.onResumeClick,
+                qualities = p.qualities,
+                selectedQuality = p.selectedQuality,
+                onQualitySelected = p.onQualitySelected,
+                playbackSpeed = p.playbackSpeed,
+                onPlaybackSpeedSelected = p.onPlaybackSpeedSelected,
+                superResolutionLabel = p.superResolutionLabel,
+                superResolutionOptions = p.superResolutionOptions,
+                selectedSuperResolutionIndex = p.selectedSuperResolutionIndex,
+                onSuperResolutionSelected = p.onSuperResolutionSelected,
+                hKeyframeLabel = p.hKeyframeLabel,
+                isHKeyframesEnabled = p.isHKeyframesEnabled,
+                hKeyframeOptions = p.hKeyframeOptions,
+                hKeyframes = p.hKeyframes,
+                isHKeyframeLocal = p.isHKeyframeLocal,
+                countdownRemindMs = p.countdownRemindMs,
+                showCommentWhenCountdown = p.showCommentWhenCountdown,
+                onHKeyframeSelected = p.onHKeyframeSelected,
+                onHKeyframeUpdated = p.onHKeyframeUpdated,
+                onHKeyframeDeleted = p.onHKeyframeDeleted,
+                onHKeyframeLongPress = p.onHKeyframeLongPress,
+                onLongPressStart = p.onLongPressStart,
+                onLongPressEnd = p.onLongPressEnd,
+                onVolumeChange = p.onVolumeChange,
+                onBrightnessChange = p.onBrightnessChange,
+                onProgressGesture = p.onProgressGesture,
+                progressGestureSensitivity = p.progressGestureSensitivity,
+                videoAspectRatio = p.videoAspectRatio,
+            )
+        }
+    }
 
     DisposableEffect(showClassicSideRelated) {
         if (showClassicSideRelated) {
@@ -171,79 +372,7 @@ fun VideoShellContent(
                     .fillMaxSize()
                     .then(if (!isFullscreen) Modifier.statusBarsPadding() else Modifier)
             ) {
-                VideoPlayerUi(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .onGloballyPositioned { coordinates ->
-                            val bounds = coordinates.boundsInWindow()
-                            onPlayerBoundsChanged(
-                                Rect(
-                                    bounds.left.roundToInt(),
-                                    bounds.top.roundToInt(),
-                                    bounds.right.roundToInt(),
-                                    bounds.bottom.roundToInt(),
-                                )
-                            )
-                        },
-                    playbackEngine = playbackEngine,
-                    posterUrl = posterUrl,
-                    title = title,
-                    currentTime = currentTime,
-                    totalTime = totalTime,
-                    progress = progress,
-                    bufferedProgress = bufferedProgress,
-                    currentVolume = currentVolume,
-                    currentBrightness = currentBrightness,
-                    isFullscreen = isFullscreen,
-                    isPlaying = isPlaying,
-                    isLooping = isLooping,
-                    isPlaybackEnded = isPlaybackEnded,
-                    showCastButton = showCastButton,
-                    isCasting = isCasting,
-                    castDeviceName = castDeviceName,
-                    isLocked = isLocked || isInPipMode,
-                    showPoster = showPoster,
-                    showControls = !isInPipMode,
-                    showLoading = showLoading,
-                    showRetry = showRetry,
-                    showResumeButton = showResumeButton,
-                    onPlayClick = onPlayClick,
-                    onLoopToggle = onLoopToggle,
-                    onReplay = onReplay,
-                    onBackClick = onBackClick,
-                    onHomeClick = onHomeClick,
-                    onFullscreenClick = onFullscreenClick,
-                    onLockClick = onLockClick,
-                    onProgressChange = onProgressChange,
-                    onRetry = onRetry,
-                    onResumeClick = onResumeClick,
-                    qualities = qualities,
-                    selectedQuality = selectedQuality,
-                    onQualitySelected = onQualitySelected,
-                    playbackSpeed = playbackSpeed,
-                    onPlaybackSpeedSelected = onPlaybackSpeedSelected,
-                    superResolutionLabel = superResolutionLabel,
-                    superResolutionOptions = superResolutionOptions,
-                    selectedSuperResolutionIndex = selectedSuperResolutionIndex,
-                    onSuperResolutionSelected = onSuperResolutionSelected,
-                    hKeyframeLabel = hKeyframeLabel,
-                    isHKeyframesEnabled = isHKeyframesEnabled,
-                    hKeyframeOptions = hKeyframeOptions,
-                    hKeyframes = hKeyframes,
-                    isHKeyframeLocal = isHKeyframeLocal,
-                    onHKeyframeSelected = onHKeyframeSelected,
-                    onHKeyframeUpdated = onHKeyframeUpdated,
-                    onHKeyframeDeleted = onHKeyframeDeleted,
-                    onHKeyframeLongPress = onHKeyframeLongPress,
-                    onLongPressStart = onLongPressStart,
-                    onLongPressEnd = onLongPressEnd,
-                    onVolumeChange = onVolumeChange,
-                    onBrightnessChange = onBrightnessChange,
-                    onProgressGesture = onProgressGesture,
-                    progressGestureSensitivity = progressGestureSensitivity,
-                    countdownLabel = countdownLabel,
-                    videoAspectRatio = videoAspectRatio,
-                )
+                movablePlayer(Modifier.fillMaxSize())
             }
         }
     }
@@ -265,8 +394,8 @@ fun VideoShellContent(
                     .fillMaxSize()
                     .then(if (!isFullscreen) Modifier.statusBarsPadding() else Modifier)
             ) {
-                VideoPlayerUi(
-                    modifier = Modifier
+                movablePlayer(
+                    Modifier
                         .fillMaxWidth()
                         .then(
                             if (!isFullscreen && playerHeightDp != null) {
@@ -275,75 +404,6 @@ fun VideoShellContent(
                                 Modifier.weight(1f)
                             }
                         )
-                        .onGloballyPositioned { coordinates ->
-                            val bounds = coordinates.boundsInWindow()
-                            onPlayerBoundsChanged(
-                                Rect(
-                                    bounds.left.roundToInt(),
-                                    bounds.top.roundToInt(),
-                                    bounds.right.roundToInt(),
-                                    bounds.bottom.roundToInt(),
-                                )
-                            )
-                        },
-                    playbackEngine = playbackEngine,
-                    posterUrl = posterUrl,
-                    title = title,
-                    currentTime = currentTime,
-                    totalTime = totalTime,
-                    progress = progress,
-                    bufferedProgress = bufferedProgress,
-                    currentVolume = currentVolume,
-                    currentBrightness = currentBrightness,
-                    isFullscreen = isFullscreen,
-                    isPlaying = isPlaying,
-                    isLooping = isLooping,
-                    isPlaybackEnded = isPlaybackEnded,
-                    showCastButton = showCastButton,
-                    isCasting = isCasting,
-                    castDeviceName = castDeviceName,
-                    isLocked = isLocked || isInPipMode,
-                    showPoster = showPoster,
-                    showControls = !isInPipMode,
-                    showLoading = showLoading,
-                    showRetry = showRetry,
-                    showResumeButton = showResumeButton,
-                    onPlayClick = onPlayClick,
-                    onLoopToggle = onLoopToggle,
-                    onReplay = onReplay,
-                    onBackClick = onBackClick,
-                    onHomeClick = onHomeClick,
-                    onFullscreenClick = onFullscreenClick,
-                    onLockClick = onLockClick,
-                    onProgressChange = onProgressChange,
-                    onRetry = onRetry,
-                    onResumeClick = onResumeClick,
-                    qualities = qualities,
-                    selectedQuality = selectedQuality,
-                    onQualitySelected = onQualitySelected,
-                    playbackSpeed = playbackSpeed,
-                    onPlaybackSpeedSelected = onPlaybackSpeedSelected,
-                    superResolutionLabel = superResolutionLabel,
-                    superResolutionOptions = superResolutionOptions,
-                    selectedSuperResolutionIndex = selectedSuperResolutionIndex,
-                    onSuperResolutionSelected = onSuperResolutionSelected,
-                    hKeyframeLabel = hKeyframeLabel,
-                    isHKeyframesEnabled = isHKeyframesEnabled,
-                    hKeyframeOptions = hKeyframeOptions,
-                    hKeyframes = hKeyframes,
-                    isHKeyframeLocal = isHKeyframeLocal,
-                    onHKeyframeSelected = onHKeyframeSelected,
-                    onHKeyframeUpdated = onHKeyframeUpdated,
-                    onHKeyframeDeleted = onHKeyframeDeleted,
-                    onHKeyframeLongPress = onHKeyframeLongPress,
-                    onLongPressStart = onLongPressStart,
-                    onLongPressEnd = onLongPressEnd,
-                    onVolumeChange = onVolumeChange,
-                    onBrightnessChange = onBrightnessChange,
-                    onProgressGesture = onProgressGesture,
-                    progressGestureSensitivity = progressGestureSensitivity,
-                    countdownLabel = countdownLabel,
-                    videoAspectRatio = videoAspectRatio,
                 )
                 if (!isInPipMode && !isFullscreen) {
                     Box(modifier = Modifier.weight(1f)) {

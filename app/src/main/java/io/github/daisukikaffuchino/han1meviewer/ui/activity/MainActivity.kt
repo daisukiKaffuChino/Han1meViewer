@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.WindowManager
 import io.github.daisukikaffuchino.utils.LogUtil
 import androidx.activity.viewModels
 import androidx.biometric.BiometricManager
@@ -52,6 +53,7 @@ class MainActivity : BaseActivity() {
         get() = navigator.backStack
     private var showAuthGuard by mutableStateOf(true)
     private var currentVideoHost: VideoPageHost? = null
+    private val keepScreenOnOwners = linkedSetOf<Any>()
     private var showSiteSwitchConfirm by mutableStateOf(false)
     private var logoutDialogCloseCurrentPage by mutableStateOf<Boolean?>(null)
 
@@ -253,14 +255,33 @@ class MainActivity : BaseActivity() {
         mainBackStack.add(VideoRoute(videoCode, fileUri))
     }
 
-    fun registerCurrentVideoHost(host: VideoPageHost?) {
+    val hasActiveVideoHost: Boolean
+        get() = currentVideoHost != null
+
+    fun registerCurrentVideoHost(host: VideoPageHost) {
         currentVideoHost = host
+    }
+
+    fun unregisterCurrentVideoHost(host: VideoPageHost) {
+        if (currentVideoHost === host) {
+            currentVideoHost = null
+        }
+    }
+
+    fun setKeepScreenOn(owner: Any, enabled: Boolean) {
+        if (enabled) {
+            keepScreenOnOwners.add(owner)
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else if (keepScreenOnOwners.remove(owner) && keepScreenOnOwners.isEmpty()) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        // Android 12+ 由 PictureInPictureParams.setAutoEnterEnabled 接管平滑进入 PiP
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || isInPictureInPictureMode) return
         val currentFragment = currentVideoHost
-
         val allowPip = SettingsRepository.current.allowPipMode
 
         LogUtil.i("pipmode", "enter pip mode?\n$currentFragment\nallowpip:$allowPip\n")

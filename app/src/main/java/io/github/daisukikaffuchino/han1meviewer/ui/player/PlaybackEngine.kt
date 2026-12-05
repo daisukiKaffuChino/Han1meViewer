@@ -38,13 +38,14 @@ enum class PlaybackPhase {
     Error,
 }
 
+/**
+ * 低频播放器状态：仅包含阶段、播控、视频尺寸与投屏等低频变化字段，
+ * 与高频进度 [PlaybackProgress] 分离以避免宿主页面每 200ms 全树重组。
+ */
 data class PlaybackEngineState(
     val phase: PlaybackPhase = PlaybackPhase.Idle,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
-    val positionMs: Long = 0L,
-    val durationMs: Long = 0L,
-    val bufferedPositionMs: Long = 0L,
     val playbackSpeed: Float = 1f,
     val videoWidth: Int = 0,
     val videoHeight: Int = 0,
@@ -53,6 +54,15 @@ data class PlaybackEngineState(
     val isCastSupported: Boolean = false,
     val isCasting: Boolean = false,
     val castDeviceName: String? = null,
+)
+
+/**
+ * 高频播放进度快照：仅由进度条、时间文本、观看阈值检测与关键帧倒计时消费。
+ */
+data class PlaybackProgress(
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val bufferedPositionMs: Long = 0L,
 )
 
 data class PlaybackRequest(
@@ -68,6 +78,7 @@ data class PlaybackRequest(
 
 interface PlaybackEngine {
     val state: StateFlow<PlaybackEngineState>
+    val progress: StateFlow<PlaybackProgress>
 
     fun load(request: PlaybackRequest)
     fun play()
@@ -78,5 +89,7 @@ interface PlaybackEngine {
     fun setVolume(volume: Float)
     fun attachSurface(surface: Surface)
     fun detachSurface(surface: Surface)
+    fun updateSurfaceSize(width: Int, height: Int) = Unit
+    fun setSuperResolution(index: Int) = Unit
     fun release()
 }

@@ -38,7 +38,9 @@ class CastPlaybackEngine private constructor(
     private val castPlayer = CastPlayer(castContext)
     private var isCasting = castPlayer.isCastSessionAvailable()
     private val mutableState = MutableStateFlow(localStateWithCastStatus())
+    private val mutableProgress = MutableStateFlow(localEngine.progress.value)
     private var localStateJob: Job? = null
+    private var localProgressJob: Job? = null
     private var progressJob: Job? = null
     private var latestRequest: PlaybackRequest? = null
     private var attachedSurface: Surface? = null
@@ -48,6 +50,7 @@ class CastPlaybackEngine private constructor(
     private var released = false
 
     override val state: StateFlow<PlaybackEngineState> = mutableState.asStateFlow()
+    override val progress: StateFlow<PlaybackProgress> = mutableProgress.asStateFlow()
 
     init {
         castPlayer.addListener(this)
@@ -57,13 +60,21 @@ class CastPlaybackEngine private constructor(
                 if (!isCasting) mutableState.value = localState.withCastStatus()
             }
         }
+        localProgressJob = scope.launch {
+            localEngine.progress.collect { localProgress ->
+                if (!isCasting) mutableProgress.value = localProgress
+            }
+        }
         progressJob = scope.launch {
             while (isActive) {
-                if (isCasting) publishCastState()
+                if (isCasting) publishCastProgress()
                 delay(PROGRESS_UPDATE_INTERVAL_MS.milliseconds)
             }
         }
-        if (isCasting) publishCastState()
+        if (isCasting) {
+            publishCastState()
+            publishCastProgress()
+        }
     }
 
     override fun load(request: PlaybackRequest) {
@@ -73,14 +84,17 @@ class CastPlaybackEngine private constructor(
     }
 
     override fun play() {
+        if (released) return
         if (isCasting) castPlayer.play() else localEngine.play()
     }
 
     override fun pause() {
+        if (released) return
         if (isCasting) castPlayer.pause() else localEngine.pause()
     }
 
     override fun setLooping(looping: Boolean) {
+        if (released) return
         val repeatMode = if (looping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         latestRequest = latestRequest?.copy(looping = looping)
         if (isCasting) {
@@ -91,10 +105,19 @@ class CastPlaybackEngine private constructor(
     }
 
     override fun seekTo(positionMs: Long) {
-        if (isCasting) castPlayer.seekTo(positionMs.coerceAtLeast(0L)) else localEngine.seekTo(positionMs)
+        if (released) return
+        val target = positionMs.coerceAtLeast(0L)
+        if (isCasting) {
+            castPlayer.seekTo(target)
+            lastCastPositionMs = target
+            mutableProgress.value = mutableProgress.value.copy(positionMs = target)
+        } else {
+            localEngine.seekTo(target)
+        }
     }
 
     override fun setPlaybackSpeed(speed: Float) {
+        if (released) return
         requestedPlaybackSpeed = speed.coerceIn(0.25f, 5f)
         if (isCasting) {
             if (castPlayer.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
@@ -106,6 +129,7 @@ class CastPlaybackEngine private constructor(
     }
 
     override fun setVolume(volume: Float) {
+        if (released) return
         val safeVolume = volume.coerceIn(0f, 1f)
         if (isCasting) {
             try {
@@ -119,19 +143,32 @@ class CastPlaybackEngine private constructor(
     }
 
     override fun attachSurface(surface: Surface) {
+        if (released) return
         attachedSurface = surface
         if (!isCasting) localEngine.attachSurface(surface)
     }
 
     override fun detachSurface(surface: Surface) {
+        if (released) return
         if (!isCasting) localEngine.detachSurface(surface)
         if (attachedSurface == surface) attachedSurface = null
+    }
+
+    override fun updateSurfaceSize(width: Int, height: Int) {
+        if (released || isCasting) return
+        localEngine.updateSurfaceSize(width, height)
+    }
+
+    override fun setSuperResolution(index: Int) {
+        if (released || isCasting) return
+        localEngine.setSuperResolution(index)
     }
 
     override fun release() {
         if (released) return
         released = true
         localStateJob?.cancel()
+        localProgressJob?.cancel()
         progressJob?.cancel()
         castPlayer.removeListener(this)
         castPlayer.setSessionAvailabilityListener(null)
@@ -143,9 +180,10 @@ class CastPlaybackEngine private constructor(
     override fun onCastSessionAvailable() {
         if (released || isCasting) return
         val localState = localEngine.state.value
+        val localPositionMs = localEngine.progress.value.positionMs
         val shouldPlay = localState.isPlaying ||
                 (localState.phase == PlaybackPhase.Preparing && latestRequest?.playWhenReady == true)
-        lastCastPositionMs = localState.positionMs
+        lastCastPositionMs = localPositionMs
         lastCastPlayWhenReady = shouldPlay
         isCasting = true
         attachedSurface?.let(localEngine::detachSurface)
@@ -153,11 +191,14 @@ class CastPlaybackEngine private constructor(
         latestRequest?.let { request ->
             loadOnCast(
                 request.copy(
-                    startPositionMs = localState.positionMs,
+                    startPositionMs = localPositionMs,
                     playWhenReady = shouldPlay,
                 )
             )
-        } ?: publishCastState()
+        } ?: run {
+            publishCastState()
+            publishCastProgress()
+        }
     }
 
     override fun onCastSessionUnavailable() {
@@ -175,10 +216,14 @@ class CastPlaybackEngine private constructor(
             localEngine.setPlaybackSpeed(requestedPlaybackSpeed)
         }
         mutableState.value = localStateWithCastStatus()
+        mutableProgress.value = localEngine.progress.value
     }
 
     override fun onEvents(player: Player, events: Player.Events) {
-        if (isCasting) publishCastState()
+        if (isCasting) {
+            publishCastState()
+            publishCastProgress()
+        }
     }
 
     override fun onPlayerError(error: PlaybackException) {
@@ -193,12 +238,12 @@ class CastPlaybackEngine private constructor(
             phase = PlaybackPhase.Preparing,
             isPlaying = false,
             isBuffering = true,
-            positionMs = request.startPositionMs,
             errorMessage = null,
             isCastSupported = true,
             isCasting = true,
             castDeviceName = castDeviceName(),
         )
+        mutableProgress.value = PlaybackProgress(positionMs = request.startPositionMs.coerceAtLeast(0L))
         castPlayer.repeatMode = if (request.looping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         castPlayer.setMediaItem(request.toCastMediaItem(), request.startPositionMs)
         castPlayer.prepare()
@@ -207,12 +252,12 @@ class CastPlaybackEngine private constructor(
             castPlayer.playbackParameters = PlaybackParameters(requestedPlaybackSpeed)
         }
         publishCastState()
+        publishCastProgress()
     }
 
     private fun publishCastState() {
         if (released || !isCasting) return
         rememberCastPosition()
-        val duration = castPlayer.duration.takeUnless { it == C.TIME_UNSET }?.coerceAtLeast(0L) ?: 0L
         val localState = localEngine.state.value
         val error = castPlayer.playerError
         mutableState.value = PlaybackEngineState(
@@ -225,9 +270,6 @@ class CastPlaybackEngine private constructor(
             },
             isPlaying = castPlayer.isPlaying,
             isBuffering = castPlayer.playbackState == Player.STATE_BUFFERING,
-            positionMs = lastCastPositionMs,
-            durationMs = duration,
-            bufferedPositionMs = castPlayer.bufferedPosition.coerceAtLeast(0L),
             playbackSpeed = castPlayer.playbackParameters.speed,
             videoWidth = localState.videoWidth,
             videoHeight = localState.videoHeight,
@@ -236,6 +278,17 @@ class CastPlaybackEngine private constructor(
             isCastSupported = true,
             isCasting = true,
             castDeviceName = castDeviceName(),
+        )
+    }
+
+    private fun publishCastProgress() {
+        if (released || !isCasting) return
+        rememberCastPosition()
+        val duration = castPlayer.duration.takeUnless { it == C.TIME_UNSET }?.coerceAtLeast(0L) ?: 0L
+        mutableProgress.value = PlaybackProgress(
+            positionMs = lastCastPositionMs,
+            durationMs = duration,
+            bufferedPositionMs = castPlayer.bufferedPosition.coerceAtLeast(0L),
         )
     }
 
@@ -280,7 +333,7 @@ class CastPlaybackEngine private constructor(
 
     companion object {
         private const val TAG = "CastPlaybackEngine"
-        private const val PROGRESS_UPDATE_INTERVAL_MS = 250L
+        private const val PROGRESS_UPDATE_INTERVAL_MS = 200L
         private const val MP4_MIME_TYPE = "video/mp4"
         private const val WEBM_MIME_TYPE = "video/webm"
         private const val HLS_MIME_TYPE = "application/x-mpegURL"

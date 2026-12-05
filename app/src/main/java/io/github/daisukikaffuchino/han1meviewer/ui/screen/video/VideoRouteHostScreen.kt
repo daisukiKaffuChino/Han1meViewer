@@ -15,7 +15,6 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Base64
 import android.util.Rational
-import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,8 +68,12 @@ import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.VideoRoute
 import io.github.daisukikaffuchino.han1meviewer.ui.player.ComposePlaybackController
 import io.github.daisukikaffuchino.han1meviewer.ui.player.PlaybackEngineFactory
 import io.github.daisukikaffuchino.han1meviewer.ui.player.PlaybackPhase
+import io.github.daisukikaffuchino.han1meviewer.ui.player.PlaybackProgress
 import io.github.daisukikaffuchino.han1meviewer.ui.player.PlaybackQuality
 import io.github.daisukikaffuchino.han1meviewer.ui.player.PlayerKernel
+import io.github.daisukikaffuchino.han1meviewer.ui.player.SystemAudioFocusController
+import io.github.daisukikaffuchino.han1meviewer.ui.player.computePipAspectRatio
+import io.github.daisukikaffuchino.han1meviewer.ui.player.formatPlaybackTime
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.CommentViewModel
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.VideoViewModel
 import io.github.daisukikaffuchino.han1meviewer.util.toUiMessage
@@ -106,9 +110,21 @@ fun VideoRouteHostScreen(
                     route.localUri == null && !route.isDirectMedia,
         )
     }
-    val playbackController = remember(playbackEngine) { ComposePlaybackController(playbackEngine) }
+    val playbackController = remember(playbackEngine, activity) {
+        ComposePlaybackController(
+            playbackEngine = playbackEngine,
+            audioFocusController = SystemAudioFocusController(activity),
+        )
+    }
     val playbackState by playbackController.state.collectAsStateWithLifecycle()
     val appSettings by SettingsRepository.settings.collectAsStateWithLifecycle()
+    val isBackStackTop by remember(activity, route) {
+        derivedStateOf { activity.navigator.backStack.backStack.lastOrNull() == route }
+    }
+    val keepScreenOnOwner = remember(playbackController) { Any() }
+    val supportsPip = remember(activity) {
+        activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    }
     val isLargeScreenDevice =
         LocalConfiguration.current.smallestScreenWidthDp >= LARGE_SCREEN_MIN_WIDTH_DP
     val hostUiState by viewModel.videoHostUiStateFlow.collectAsStateWithLifecycle()
@@ -278,12 +294,11 @@ fun VideoRouteHostScreen(
         }
     }
 
-    fun updatePipAction() {
-        if (!activity.isInPictureInPictureMode) return
-        val isPlaying = playbackController.state.value.engine.isPlaying
+    fun buildPipParams(includeSourceHint: Boolean, autoEnterEligible: Boolean): PictureInPictureParams {
+        val engine = playbackController.state.value.engine
         val icon = Icon.createWithResource(
             activity,
-            if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow,
+            if (engine.isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow,
         )
         val intent = PendingIntent.getBroadcast(
             activity,
@@ -292,21 +307,44 @@ fun VideoRouteHostScreen(
                 .setPackage(activity.packageName),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        activity.setPictureInPictureParams(
-            PictureInPictureParams.Builder()
-                .setAspectRatio(Rational(16, 9))
-                .setActions(
-                    listOf(
-                        RemoteAction(
-                            icon,
-                            activity.getString(R.string.play_pause),
-                            activity.getString(R.string.play_pause),
-                            intent,
-                        )
+        val (ratioW, ratioH) = computePipAspectRatio(engine.videoWidth, engine.videoHeight)
+        val builder = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(ratioW, ratioH))
+            .setActions(
+                listOf(
+                    RemoteAction(
+                        icon,
+                        activity.getString(R.string.play_pause),
+                        activity.getString(R.string.play_pause),
+                        intent,
                     )
                 )
-                .build()
-        )
+            )
+        if (includeSourceHint) {
+            playerBounds?.takeIf { !it.isEmpty }?.let(builder::setSourceRectHint)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(autoEnterEligible)
+            builder.setSeamlessResizeEnabled(true)
+        }
+        return builder.build()
+    }
+
+    val canAutoEnterPip = isBackStackTop &&
+            appSettings.allowPipMode &&
+            !playbackState.engine.isCasting &&
+            playbackState.engine.isPlaying
+
+    fun updatePipAction() {
+        if (!supportsPip || !activity.isInPictureInPictureMode) return
+        val engine = playbackController.state.value.engine
+        val eligible = isBackStackTop && appSettings.allowPipMode && !engine.isCasting && engine.isPlaying
+        try {
+            activity.setPictureInPictureParams(
+                buildPipParams(includeSourceHint = true, autoEnterEligible = eligible)
+            )
+        } catch (_: Throwable) {
+        }
     }
 
     val pageHost = remember(activity, playbackController, viewModel) {
@@ -315,39 +353,19 @@ fun VideoRouteHostScreen(
 
             override fun shouldEnterPip(): Boolean {
                 val state = playbackController.state.value.engine
-                return !state.isCasting &&
-                        state.phase == PlaybackPhase.Ready &&
-                        (state.isPlaying || state.positionMs > 0L)
+                return isBackStackTop &&
+                        !state.isCasting &&
+                        state.isPlaying
             }
 
             override fun enterPipMode() {
-                val intent = PendingIntent.getBroadcast(
-                    activity,
-                    0,
-                    android.content.Intent(MainActivity.ACTION_TOGGLE_PLAY)
-                        .setPackage(activity.packageName),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                )
-                val state = playbackController.state.value.engine
-                activity.enterPictureInPictureMode(
-                    PictureInPictureParams.Builder()
-                        .setAspectRatio(Rational(16, 9))
-                        .setActions(
-                            listOf(
-                                RemoteAction(
-                                    Icon.createWithResource(
-                                        activity,
-                                        if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow,
-                                    ),
-                                    activity.getString(R.string.play_pause),
-                                    activity.getString(R.string.play_pause),
-                                    intent,
-                                )
-                            )
-                        )
-                        .apply { playerBounds?.let(::setSourceRectHint) }
-                        .build()
-                )
+                if (!supportsPip) return
+                try {
+                    activity.enterPictureInPictureMode(
+                        buildPipParams(includeSourceHint = true, autoEnterEligible = true)
+                    )
+                } catch (_: Throwable) {
+                }
             }
 
             override fun onPipModeChanged(isInPip: Boolean) {
@@ -363,42 +381,99 @@ fun VideoRouteHostScreen(
     }
 
     SideEffect {
-        activity.window.statusBarColor = Color.BLACK
-        activity.window.navigationBarColor = Color.TRANSPARENT
-        val controller =
-            WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-        controller.isAppearanceLightStatusBars = false
-        controller.isAppearanceLightNavigationBars = false
-        activity.window.isStatusBarContrastEnforced = false
-        activity.window.isNavigationBarContrastEnforced = false
+        if (isBackStackTop) {
+            activity.window.statusBarColor = Color.BLACK
+            activity.window.navigationBarColor = Color.TRANSPARENT
+            val controller =
+                WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
+            activity.window.isStatusBarContrastEnforced = false
+            activity.window.isNavigationBarContrastEnforced = false
+        }
     }
 
-    DisposableEffect(activity, playbackController, pageHost) {
-        activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        activity.registerCurrentVideoHost(pageHost)
-        activity.onBackPressedDispatcher.addCallback(lifecycleOwner, backCallback)
-        onDispose {
-            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            activity.registerCurrentVideoHost(null)
-            playbackController.release()
+    val shouldKeepScreenOn = isBackStackTop &&
+            !playbackState.engine.isCasting &&
+            (playbackState.engine.isPlaying ||
+                    playbackState.engine.isBuffering ||
+                    playbackState.engine.phase == PlaybackPhase.Preparing)
+
+    LaunchedEffect(activity, keepScreenOnOwner, shouldKeepScreenOn) {
+        activity.setKeepScreenOn(keepScreenOnOwner, shouldKeepScreenOn)
+    }
+
+    LaunchedEffect(isBackStackTop, playbackController, pageHost) {
+        if (isBackStackTop) {
+            activity.registerCurrentVideoHost(pageHost)
+        } else {
+            if (!playbackController.state.value.engine.isCasting) {
+                playbackController.pause()
+            }
             exitFullscreen()
-            activity.window.statusBarColor = Color.TRANSPARENT
-            activity.window.navigationBarColor = Color.TRANSPARENT
-            WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
-                show(WindowInsetsCompat.Type.systemBars())
-                isAppearanceLightStatusBars = restoreLightSystemBars
-                isAppearanceLightNavigationBars = restoreLightSystemBars
+            activity.unregisterCurrentVideoHost(pageHost)
+        }
+    }
+
+    LaunchedEffect(
+        activity,
+        supportsPip,
+        isBackStackTop,
+        canAutoEnterPip,
+        playbackState.engine.isPlaying,
+        playbackState.engine.videoWidth,
+        playbackState.engine.videoHeight,
+        playerBounds,
+        hostUiState.isInPipMode,
+    ) {
+        if (supportsPip && isBackStackTop) {
+            try {
+                activity.setPictureInPictureParams(
+                    buildPipParams(includeSourceHint = true, autoEnterEligible = canAutoEnterPip)
+                )
+            } catch (_: Throwable) {
             }
         }
     }
 
-    fun markWatchedIfReachedThreshold() {
+    DisposableEffect(activity, playbackController, pageHost) {
+        if (isBackStackTop) {
+            activity.registerCurrentVideoHost(pageHost)
+        }
+        activity.onBackPressedDispatcher.addCallback(lifecycleOwner, backCallback)
+        onDispose {
+            activity.setKeepScreenOn(keepScreenOnOwner, false)
+            activity.unregisterCurrentVideoHost(pageHost)
+            playbackController.release()
+            exitFullscreen()
+            if (!activity.hasActiveVideoHost) {
+                if (supportsPip && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    try {
+                        activity.setPictureInPictureParams(
+                            PictureInPictureParams.Builder()
+                                .setAutoEnterEnabled(false)
+                                .build()
+                        )
+                    } catch (_: Throwable) {
+                    }
+                }
+                activity.window.statusBarColor = Color.TRANSPARENT
+                activity.window.navigationBarColor = Color.TRANSPARENT
+                WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
+                    show(WindowInsetsCompat.Type.systemBars())
+                    isAppearanceLightStatusBars = restoreLightSystemBars
+                    isAppearanceLightNavigationBars = restoreLightSystemBars
+                }
+            }
+        }
+    }
+
+    fun markWatchedIfReachedThreshold(progress: PlaybackProgress = playbackController.progress.value) {
         if (watchedMarked || viewModel.fromDownload || route.isDirectMedia) return
-        val engine = playbackController.state.value.engine
-        val duration = engine.durationMs
+        val duration = progress.durationMs
         if (duration <= 0L) return
         val threshold = SettingsRepository.watchedProgressThreshold
-        if (engine.positionMs * 100L >= duration * threshold) {
+        if (progress.positionMs * 100L >= duration * threshold) {
             watchedMarked = true
             scope.launch {
                 DatabaseRepo.WatchHistory.markWatched(route.videoCode)
@@ -426,7 +501,7 @@ fun VideoRouteHostScreen(
         appSettings.tabletMode,
     ) {
         val orientationManager = OrientationManager(activity) { orientation ->
-            if (!appSettings.tabletMode) {
+            if (!appSettings.tabletMode && isBackStackTop) {
                 if (orientation.isLandscape && !isFullscreen) {
                     enterFullscreen(forceLandscape = true)
                 } else if (!orientation.isLandscape && isFullscreen) {
@@ -438,7 +513,7 @@ fun VideoRouteHostScreen(
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
                     if (!route.isDirectMedia) {
-                        val progress = playbackController.state.value.engine.positionMs
+                        val progress = playbackController.currentPositionMs
                         markWatchedIfReachedThreshold()
                         scope.launch {
                             DatabaseRepo.WatchHistory.updateProgress(
@@ -453,8 +528,8 @@ fun VideoRouteHostScreen(
                     if (!activity.isInPictureInPictureMode &&
                         !playbackController.state.value.engine.isCasting
                     ) {
+                        // 锁屏/切后台仅暂停播放，不退出全屏，解锁回来保持全屏体验
                         playbackController.pause()
-                        exitFullscreen()
                     }
                 }
 
@@ -609,11 +684,15 @@ fun VideoRouteHostScreen(
     }
 
     LaunchedEffect(
-        playbackState.engine.positionMs,
-        playbackState.engine.durationMs,
+        playbackController,
+        route.videoCode,
+        viewModel.fromDownload,
         appSettings.watchedProgressThreshold,
     ) {
-        markWatchedIfReachedThreshold()
+        if (viewModel.fromDownload || route.isDirectMedia) return@LaunchedEffect
+        playbackController.progress.collect { progress ->
+            markWatchedIfReachedThreshold(progress)
+        }
     }
 
     LaunchedEffect(
@@ -637,31 +716,6 @@ fun VideoRouteHostScreen(
         }
     }
 
-    val countdownLabel = remember(playbackState.engine.positionMs, hKeyframes, isFullscreen) {
-        if (!isFullscreen || !SettingsRepository.hKeyframesEnable) {
-            null
-        } else {
-            hKeyframes?.keyframes.orEmpty().mapIndexedNotNull { index, keyframe ->
-                val remaining = keyframe.position - playbackState.engine.positionMs
-                if (remaining in 0L until SettingsRepository.whenCountdownRemind) {
-                    val seconds = remaining / 1000L
-                    val time = if (seconds >= 1L) {
-                        (seconds + 1L).toString()
-                    } else {
-                        "%.1f".format(remaining / 1000f)
-                    }
-                    if (SettingsRepository.showCommentWhenCountdown && !keyframe.prompt.isNullOrBlank()) {
-                        "#${index + 1} ${keyframe.prompt}\n$time"
-                    } else {
-                        time
-                    }
-                } else {
-                    null
-                }
-            }.firstOrNull()
-        }
-    }
-
     val resolvedPlayerHeightDp = when {
         hostUiState.isInPipMode -> null
         appSettings.tabletMode -> if (isSideRelatedCollapsed) 500.dp else 400.dp
@@ -680,18 +734,9 @@ fun VideoRouteHostScreen(
         isFullscreen = isFullscreen,
         playerHeightDp = resolvedPlayerHeightDp,
         playbackEngine = playbackEngine,
+        progressFlow = playbackController.progress,
         posterUrl = video?.coverUrl,
         title = videoTitle,
-        currentTime = formatPlaybackTime(playbackState.engine.positionMs),
-        totalTime = formatPlaybackTime(playbackState.engine.durationMs),
-        progress = playbackProgress(
-            playbackState.engine.positionMs,
-            playbackState.engine.durationMs
-        ),
-        bufferedProgress = playbackProgress(
-            playbackState.engine.bufferedPositionMs,
-            playbackState.engine.durationMs,
-        ),
         currentVolume = volume,
         currentBrightness = brightness,
         isPlaying = playbackState.engine.isPlaying,
@@ -704,7 +749,8 @@ fun VideoRouteHostScreen(
         showPoster = !playbackState.engine.hasRenderedFirstFrame,
         showLoading =
             videoState is UiState.Loading ||
-                    playbackState.engine.phase == PlaybackPhase.Preparing,
+                    playbackState.engine.phase == PlaybackPhase.Preparing ||
+                    playbackState.engine.isBuffering,
         showRetry = playbackState.engine.phase == PlaybackPhase.Error,
         showResumeButton = showResumeButton,
         onPlayClick = playbackController::togglePlayPause,
@@ -727,7 +773,7 @@ fun VideoRouteHostScreen(
         },
         onLockClick = { isPlayerLocked = !isPlayerLocked },
         onProgressChange = { value ->
-            val duration = playbackState.engine.durationMs
+            val duration = playbackController.currentDurationMs
             if (duration > 0L) playbackController.seekTo((duration * value).toLong())
         },
         onRetry = {
@@ -770,11 +816,10 @@ fun VideoRouteHostScreen(
         selectedSuperResolutionIndex = superResolutionIndex,
         onSuperResolutionSelected = { index ->
             superResolutionIndex = index
-            (playbackEngine as? io.github.daisukikaffuchino.han1meviewer.ui.player.MpvPlaybackEngine)
-                ?.setSuperResolution(index)
+            playbackController.setSuperResolution(index)
         },
         hKeyframeLabel = stringResource(R.string.player_h_keyframe),
-        isHKeyframesEnabled = SettingsRepository.hKeyframesEnable,
+        isHKeyframesEnabled = appSettings.hKeyframesEnable,
         hKeyframeOptions = hKeyframes?.keyframes.orEmpty().mapIndexed { index, keyframe ->
             stringResource(
                 R.string.player_keyframe_option,
@@ -784,6 +829,8 @@ fun VideoRouteHostScreen(
         },
         hKeyframes = hKeyframes?.keyframes.orEmpty(),
         isHKeyframeLocal = hKeyframes?.author == null,
+        countdownRemindMs = appSettings.whenCountdownRemindSeconds * 1_000L,
+        showCommentWhenCountdown = appSettings.showCommentWhenCountdown,
         onHKeyframeSelected = { index ->
             hKeyframes?.keyframes?.getOrNull(index)?.position?.let(playbackController::seekTo)
         },
@@ -797,7 +844,7 @@ fun VideoRouteHostScreen(
             if (playbackState.engine.isPlaying) {
                 SonnerToast.info(R.string.pause_then_long_press)
             } else {
-                showAddHKeyframeDialog = playbackState.engine.positionMs to videoTitle.ifBlank {
+                showAddHKeyframeDialog = playbackController.currentPositionMs to videoTitle.ifBlank {
                     activity.getString(R.string.player_untitled_video)
                 }
             }
@@ -829,11 +876,10 @@ fun VideoRouteHostScreen(
             }
         },
         onProgressGesture = { value ->
-            val duration = playbackState.engine.durationMs
+            val duration = playbackController.currentDurationMs
             if (duration > 0L) playbackController.seekTo((duration * value).toLong())
         },
         progressGestureSensitivity = realProgressSensitivity(SettingsRepository.slideSensitivity),
-        countdownLabel = countdownLabel,
         videoAspectRatio = if (
             playbackState.engine.videoWidth > 0 &&
             playbackState.engine.videoHeight > 0
@@ -1069,9 +1115,6 @@ fun Base64Dialog(
     )
 }
 
-private fun playbackProgress(positionMs: Long, durationMs: Long): Float =
-    if (durationMs <= 0L) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
-
 private fun currentScreenBrightness(activity: MainActivity): Float {
     val overrideBrightness = activity.window.attributes.screenBrightness
     if (overrideBrightness in 0f..1f) return overrideBrightness
@@ -1081,18 +1124,6 @@ private fun currentScreenBrightness(activity: MainActivity): Float {
             Settings.System.SCREEN_BRIGHTNESS,
         ) / 255f
     }.getOrDefault(0.5f).coerceIn(0.01f, 1f)
-}
-
-private fun formatPlaybackTime(positionMs: Long): String {
-    val totalSeconds = (positionMs / 1000L).coerceAtLeast(0L)
-    val hours = totalSeconds / 3600L
-    val minutes = (totalSeconds % 3600L) / 60L
-    val seconds = totalSeconds % 60L
-    return if (hours > 0L) {
-        "%d:%02d:%02d".format(hours, minutes, seconds)
-    } else {
-        "%02d:%02d".format(minutes, seconds)
-    }
 }
 
 private external fun svc(): Boolean
