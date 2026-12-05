@@ -1,18 +1,30 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.screen.settings
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import io.github.daisukikaffuchino.han1meviewer.HA1_GITHUB_URL
 import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.ui.component.SettingInfoItem
 import io.github.daisukikaffuchino.han1meviewer.ui.component.SettingNavigationItem
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.settings.model.HomeSettingsUiState
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.HanimeDefaults
+
+private val AboutLogoBannerMaxWidth = 320.dp
+private const val AboutLogoBannerAspectRatio = 1206f / 518f
 
 @Composable
 internal fun AboutSettingsPage(
@@ -27,6 +39,22 @@ internal fun AboutSettingsPage(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(HanimeDefaults.Spacing.small),
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.about_logo_banner),
+                contentDescription = stringResource(R.string.hanime_app_name),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .widthIn(max = AboutLogoBannerMaxWidth)
+                    .fillMaxWidth()
+                    .aspectRatio(AboutLogoBannerAspectRatio),
+            )
+        }
         SettingsSection(stringResource(R.string.information)) {
         SettingInfoItem(
             title = stringResource(R.string.version),

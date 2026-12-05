@@ -1,113 +1,82 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.viewmodel
 
-import io.github.daisukikaffuchino.utils.LogUtil
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.daisukikaffuchino.han1meviewer.logic.repository.SubscriptionRepository
 import io.github.daisukikaffuchino.han1meviewer.logic.model.MySubscriptions
-import io.github.daisukikaffuchino.han1meviewer.logic.model.SubscriptionItem
 import io.github.daisukikaffuchino.han1meviewer.logic.model.SubscriptionVideosItem
+import io.github.daisukikaffuchino.han1meviewer.logic.repository.SubscriptionRepository
+import io.github.daisukikaffuchino.han1meviewer.logic.state.PagedUiState
 import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
+import io.github.daisukikaffuchino.utils.LogUtil
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.launch
 
 class MySubscriptionsViewModel : ViewModel() {
-
-    private val _subscriptionsState = MutableStateFlow<UiState<MySubscriptions>>(UiState.Loading)
-    val subscriptionsState: StateFlow<UiState<MySubscriptions>> = _subscriptionsState.asStateFlow()
-
-    private var currentPage = 1
-    private var hasMore = true
-    private var isLoadingMore = false
-    private val cachedVideos = mutableListOf<SubscriptionVideosItem>()
-    private val cachedArtists = mutableListOf<SubscriptionItem>()
-
-    private val _loadedPage = MutableStateFlow(1)
-    val loadedPage = _loadedPage.asStateFlow()
 
     private val _refreshCompleted = MutableSharedFlow<Unit>()
     val refreshCompleted: SharedFlow<Unit> = _refreshCompleted
 
-    private var hasLoaded = false
+    private val loader = PagedListLoader<MySubscriptions, SubscriptionVideosItem>(
+        scope = viewModelScope,
+        key = SubscriptionVideosItem::videoCode,
+        extractItems = MySubscriptions::subscriptionsVideos,
+        extractTotalPages = MySubscriptions::maxPage,
+        mergePayload = { previous, incoming, mergedItems, replace ->
+            val artists = if (replace || previous == null) {
+                incoming.subscriptions
+            } else {
+                previous.subscriptions
+            }
+            MySubscriptions(
+                subscriptions = artists,
+                subscriptionsVideos = mergedItems,
+                maxPage = incoming.maxPage,
+            )
+        },
+        emptyIncomingAsNoMore = false,
+        onPageLoaded = { page, _, _ ->
+            LogUtil.i("getMySubscriptions", "loadedPage:$page")
+        },
+        onRequestFinished = {
+            _refreshCompleted.emit(Unit)
+        },
+    )
+
+    val subscriptionsState: StateFlow<UiState<MySubscriptions>> =
+        loader.uiState.mapState(PagedUiState<MySubscriptions>::toUiState)
+
+    val loadedPage: StateFlow<Int> = loader.loadedPage.mapState { it.coerceAtLeast(1) }
+
     fun reset() {
-        hasLoaded = false
-        _subscriptionsState.value = UiState.Loading
+        loader.clear()
     }
 
     fun loadMySubscriptions(forceReload: Boolean = false) {
-        if (isLoadingMore) return
         if (forceReload) {
-            currentPage = 1
-            _loadedPage.value = 1
-            hasMore = true
-            cachedVideos.clear()
-            cachedArtists.clear()
+            loader.refresh(clearBeforeLoad = true) {
+                SubscriptionRepository.getMySubscriptions(page = 1).asPagedUiState()
+            }
+            return
         }
-        isLoadingMore = true
-
-        viewModelScope.launch {
-            SubscriptionRepository.getMySubscriptions(page = currentPage)
-                .onStart {
-                    if (currentPage == 1) {
-                        _subscriptionsState.value = UiState.Loading
-                    }
-                }
-                .catch { e ->
-                    _subscriptionsState.value = UiState.Error(e)
-                    _refreshCompleted.emit(Unit)
-                    isLoadingMore = false
-                }
-                .collect { state ->
-                    if (state is UiState.Success) {
-                        _refreshCompleted.emit(Unit)
-                        val info = state.data
-                        if (currentPage == 1) {
-                            cachedArtists.clear()
-                            cachedArtists.addAll(info.subscriptions)
-                        }
-                        if (info.subscriptionsVideos.isNotEmpty()) {
-                            _loadedPage.value = currentPage
-                            val seenVideoCodes = cachedVideos.mapTo(HashSet()) { it.videoCode }
-                            val newVideos = info.subscriptionsVideos.filter { incoming ->
-                                seenVideoCodes.add(incoming.videoCode)
-                            }
-                            cachedVideos.addAll(newVideos)
-                            currentPage++
-                            LogUtil.i("getMySubscriptions","currentPage:$currentPage")
-                        } else {
-                            hasMore = false
-                        }
-                        _subscriptionsState.value = UiState.Success(
-                            MySubscriptions(
-                                subscriptions = cachedArtists.toList(),
-                                subscriptionsVideos = cachedVideos.toList(),
-                                maxPage = info.maxPage
-                                )
-                        )
-                    } else if (state is UiState.Error){
-                        _subscriptionsState.value = UiState.Error(state.throwable)
-                    }
-                    isLoadingMore = false
-                }
+        if (loader.isLoading) return
+        if (loader.loadedPage.value == 0) {
+            loader.refresh(clearBeforeLoad = false) {
+                SubscriptionRepository.getMySubscriptions(page = 1).asPagedUiState()
+            }
+        } else {
+            loader.loadNext(emitLoading = false) { nextPage ->
+                SubscriptionRepository.getMySubscriptions(page = nextPage).asPagedUiState()
+            }
         }
     }
 
-    fun canLoadMore() = hasMore && !isLoadingMore
+    fun canLoadMore(): Boolean = loader.state.value.hasMore && !loader.isLoading
 
     fun goToPage(page: Int) {
-        if (isLoadingMore) return
-        currentPage = page
-        hasMore = true
-        cachedVideos.clear()
-        cachedArtists.clear()
-        isLoadingMore = false
-        _subscriptionsState.value = UiState.Loading
-        loadMySubscriptions(forceReload = false)
+        if (loader.isLoading) return
+        loader.goToPage(page, clearBeforeLoad = true) { targetPage ->
+            SubscriptionRepository.getMySubscriptions(page = targetPage).asPagedUiState()
+        }
     }
 }

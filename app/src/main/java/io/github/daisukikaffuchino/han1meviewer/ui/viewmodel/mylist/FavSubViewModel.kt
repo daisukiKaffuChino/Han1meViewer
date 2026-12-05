@@ -10,7 +10,6 @@ import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.CoroutineScope
 
 class FavSubViewModel(scope: CoroutineScope) :
@@ -19,8 +18,8 @@ class FavSubViewModel(scope: CoroutineScope) :
     override var favVideoPage = 1
     private var csrfToken: String? = null
 
-    override val favVideoStateFlow: StateFlow<PagedUiState<MyListItems<HanimeInfo>>> = itemsStateFlow.asStateFlow()
-    override val favVideoFlow: StateFlow<List<HanimeInfo>> = itemsFlow.asStateFlow()
+    override val favVideoStateFlow: StateFlow<PagedUiState<MyListItems<HanimeInfo>>> = itemsStateFlow
+    override val favVideoFlow: StateFlow<List<HanimeInfo>> = itemsFlow
 
     override fun getMyFavVideoItems(userId: String, page: Int) {
         loadItems(MyListType.FAV_VIDEO, userId, page) { csrfToken = it.csrfToken }

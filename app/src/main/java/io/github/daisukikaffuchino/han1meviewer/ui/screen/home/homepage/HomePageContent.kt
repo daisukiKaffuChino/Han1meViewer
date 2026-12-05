@@ -1,8 +1,10 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.screen.home.homepage
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
@@ -16,7 +18,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.daisukikaffuchino.han1meviewer.logic.AppUpdateInfo
 import io.github.daisukikaffuchino.han1meviewer.logic.model.Announcement
-import androidx.compose.foundation.lazy.LazyColumn
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.ComponentPreview
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.fakeAnnouncements
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.fakeHomePage
@@ -27,6 +28,9 @@ import io.github.daisukikaffuchino.han1meviewer.ui.screen.home.homepage.componen
 
 /**
  * 渲染首页可滚动内容区域。
+ *
+ * 顶部 Hero 轮播由官网运营位与下方分类行视频混排而成，见 [buildHomeHeroItems]；
+ * 宽屏/横屏下由 [rememberHomeHeroSpec] 切换为限高 16:9 居中 Peek 轮播。
  *
  * @param data 主页数据
  * @param onEvent 主页事件回调
@@ -43,91 +47,108 @@ fun HomePageContent(
     onCloseAnnouncement: () -> Unit,
     contentTopPadding: Dp,
     modifier: Modifier = Modifier,
-    listState: LazyListState = rememberLazyListState()
+    listState: LazyListState = rememberLazyListState(),
+    categoryOrder: List<String> = homeCategoryOrder,
+    hiddenCategoryKeys: Set<String> = hiddenHomeCategoryKeys,
 ) {
-    val banners = remember(data.page.banner) {
-        listOfNotNull(data.page.banner)
-    }
     val announcements = remember(data.announcements) {
         data.announcements.filter { it.isActive }
     }
-
-    val categories = remember(data.page, isAVSite) {
-        buildCategoryList(data.page, isAVSite)
+    val categories = remember(data.page, isAVSite, categoryOrder, hiddenCategoryKeys) {
+        buildCategoryList(
+            homePage = data.page,
+            isAVSite = isAVSite,
+            categoryOrder = categoryOrder,
+            hiddenKeys = hiddenCategoryKeys,
+        )
     }
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        state = listState,
-        contentPadding = PaddingValues(top = contentTopPadding),
-    ) {
-        item(key = "banner") {
-            BannerCarousel(
-                banners = banners,
-                onBannerClick = { videoCode ->
-                    videoCode?.let {
-                        onEvent(HomeUiEvent.OpenVideo(it))
-                    }
-                },
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-            )
-        }
-        if (updateInfo != null) {
-            item(key = "app_update_${updateInfo.versionCode}") {
-                AppUpdateCard(
-                    updateInfo = updateInfo,
-                    onUpdateClick = {
-                        onEvent(HomeUiEvent.OpenUpdatePage(updateInfo.downloadUrl))
-                    },
-                    onIgnoreClick = {
-                        onEvent(HomeUiEvent.IgnoreUpdate(updateInfo.versionCode))
-                    },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
+    val heroItems = remember(data.page, categories) {
+        buildHomeHeroItems(data.page, categories)
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val heroSpec = rememberHomeHeroSpec(
+            containerWidth = maxWidth,
+            containerHeight = maxHeight,
+        )
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(top = contentTopPadding),
+        ) {
+            if (heroItems.isNotEmpty()) {
+                item(key = "banner") {
+                    BannerCarousel(
+                        items = heroItems,
+                        heroSpec = heroSpec,
+                        onItemClick = { videoCode ->
+                            videoCode?.let {
+                                onEvent(HomeUiEvent.OpenVideo(it))
+                            }
+                        },
+                        modifier = Modifier.padding(vertical = 6.dp),
+                    )
+                }
             }
-        }
-        if (updateAnnouncement != null) {
-            item(key = "update_announcement") {
-                AnnouncementCard(
-                    announcements = listOf(updateAnnouncement),
-                    onAnnouncementClick = { announcement ->
-                        onEvent(HomeUiEvent.ShowAnnouncementDialog(announcement))
-                    },
-                    onClose = null,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                )
+            if (updateInfo != null) {
+                item(key = "app_update_${updateInfo.versionCode}") {
+                    AppUpdateCard(
+                        updateInfo = updateInfo,
+                        onUpdateClick = {
+                            onEvent(HomeUiEvent.OpenUpdatePage(updateInfo.downloadUrl))
+                        },
+                        onIgnoreClick = {
+                            onEvent(HomeUiEvent.IgnoreUpdate(updateInfo.versionCode))
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
             }
-        }
-        if (announcements.isNotEmpty()) {
-            item(key = "announcement") {
-                AnnouncementCard(
-                    announcements = announcements,
-                    onAnnouncementClick = { announcement ->
-                        onEvent(HomeUiEvent.ShowAnnouncementDialog(announcement))
-                    },
-                    onClose = onCloseAnnouncement,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                )
+            if (updateAnnouncement != null) {
+                item(key = "update_announcement") {
+                    AnnouncementCard(
+                        announcements = listOf(updateAnnouncement),
+                        onAnnouncementClick = { announcement ->
+                            onEvent(HomeUiEvent.ShowAnnouncementDialog(announcement))
+                        },
+                        onClose = null,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
             }
-        }
-        categories.forEach { category ->
-            item(key = "category_${category.titleRes}") {
-                CategoryRow(
-                    title = stringResource(category.titleRes),
-                    videos = category.videos,
-                    onMoreClick = {
-                        val params = category.toAdvancedSearchParams()
-                        if (params.isNotEmpty()) {
-                            onEvent(HomeUiEvent.NavigateToSearchAdvanced(params))
-                        }
-                    },
-                    onVideoClick = { code ->
-                        onEvent(HomeUiEvent.OpenVideo(code))
-                    },
-                    onVideoLongClick = { _, _ ->
-                       // onEvent(HomeUiEvent.LongPressVideoCopy(code, title))
-                    },
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
+            if (announcements.isNotEmpty()) {
+                item(key = "announcement") {
+                    AnnouncementCard(
+                        announcements = announcements,
+                        onAnnouncementClick = { announcement ->
+                            onEvent(HomeUiEvent.ShowAnnouncementDialog(announcement))
+                        },
+                        onClose = onCloseAnnouncement,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            categories.forEach { category ->
+                item(key = "category_${category.titleRes}") {
+                    CategoryRow(
+                        title = stringResource(category.titleRes),
+                        videos = category.videos,
+                        onMoreClick = {
+                            val params = category.toAdvancedSearchParams()
+                            if (params.isNotEmpty()) {
+                                onEvent(HomeUiEvent.NavigateToSearchAdvanced(params))
+                            }
+                        },
+                        onVideoClick = { code ->
+                            onEvent(HomeUiEvent.OpenVideo(code))
+                        },
+                        onVideoLongClick = { _, _ ->
+                            // onEvent(HomeUiEvent.LongPressVideoCopy(code, title))
+                        },
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                }
             }
         }
     }
@@ -151,6 +172,27 @@ private fun HomePageContentPreview() {
                     forceUpdate = false,
                 ),
                 updateAnnouncement = fakeAnnouncements.first(),
+                isAVSite = false,
+                onEvent = {},
+                onCloseAnnouncement = {},
+                contentTopPadding = 72.dp,
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "首页主内容（宽屏 Peek）", widthDp = 1000, heightDp = 700)
+@Composable
+private fun HomePageContentWidePreview() {
+    ComponentPreview {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            HomePageContent(
+                data = HomeData(
+                    page = fakeHomePage,
+                    announcements = emptyList(),
+                ),
+                updateInfo = null,
+                updateAnnouncement = null,
                 isAVSite = false,
                 onEvent = {},
                 onCloseAnnouncement = {},

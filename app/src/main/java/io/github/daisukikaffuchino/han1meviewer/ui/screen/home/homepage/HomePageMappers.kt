@@ -2,6 +2,56 @@ package io.github.daisukikaffuchino.han1meviewer.ui.screen.home.homepage
 
 import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HomePage
+import io.github.daisukikaffuchino.han1meviewer.util.DisplayTextLocalizer
+
+/** Hero 轮播中来自下方分类行视频的数量上限，官网运营位不计入其中。 */
+internal const val HERO_VIDEO_ITEM_COUNT = 6
+
+/**
+ * 构建首页顶部 Hero 轮播数据。
+ *
+ * 官网运营位固定排在首位；其后从已按用户设置过滤排序的分类行中补充最多 [HERO_VIDEO_ITEM_COUNT]
+ * 条视频，优先取「他們在看」分组，其余按用户自定义顺序补足，并跳过与运营位及跨分组重复的条目。
+ *
+ * @param homePage 仓库层返回的首页原始数据。
+ * @param categories 已按用户设置过滤排序后的分类行，确保被隐藏分组不会出现在轮播中。
+ */
+fun buildHomeHeroItems(
+    homePage: HomePage,
+    categories: List<HomeCategory>,
+    localizeViews: (String) -> String = DisplayTextLocalizer::localizeViews,
+    localizeRelativeTime: (String) -> String = DisplayTextLocalizer::localizeRelativeTime,
+): List<HomeHeroItem> {
+    val officialBanner = homePage.banner?.let { banner ->
+        HomeHeroItem(
+            imageUrl = banner.picUrl,
+            title = banner.title,
+            subtitle = banner.description?.takeIf { it.isNotBlank() },
+            videoCode = banner.videoCode,
+        )
+    }
+    val videos = categories
+        .sortedBy { if (it.key == HOME_CATEGORY_WATCHING_NOW) 0 else 1 }
+        .asSequence()
+        .flatMap { it.videos.asSequence() }
+        .filter { it.videoCode != officialBanner?.videoCode }
+        .distinctBy { it.videoCode }
+        .take(HERO_VIDEO_ITEM_COUNT)
+        .map { video ->
+            HomeHeroItem(
+                imageUrl = video.coverUrl,
+                title = video.title,
+                subtitle = listOfNotNull(
+                    video.currentArtist?.takeIf { it.isNotBlank() },
+                    video.views?.takeIf { it.isNotBlank() }?.let(localizeViews),
+                    video.uploadTime?.takeIf { it.isNotBlank() }?.let(localizeRelativeTime),
+                ).joinToString(" · ").takeIf { it.isNotEmpty() },
+                videoCode = video.videoCode,
+            )
+        }
+        .toList()
+    return listOfNotNull(officialBanner) + videos
+}
 
 /**
  * 将首页原始数据转换为 UI 可直接展示的分类行数据。
@@ -9,7 +59,12 @@ import io.github.daisukikaffuchino.han1meviewer.logic.model.HomePage
  * @param homePage 仓库层返回的首页原始数据。
  * @return 当前站点类型下存在视频内容的分类行列表。
  */
-fun buildCategoryList(homePage: HomePage, isAVSite: Boolean): List<HomeCategory> {
+fun buildCategoryList(
+    homePage: HomePage,
+    isAVSite: Boolean,
+    categoryOrder: List<String> = homeCategoryOrder,
+    hiddenKeys: Set<String> = hiddenHomeCategoryKeys,
+): List<HomeCategory> {
     return listOfNotNull(
         HomeCategory(
             key = HOME_CATEGORY_LATEST_HANIME,
@@ -94,8 +149,8 @@ fun buildCategoryList(homePage: HomePage, isAVSite: Boolean): List<HomeCategory>
         )
     ).filter { it.videos.isNotEmpty() }
         .let { categories ->
-            val hiddenKeys = hiddenHomeCategoryKeys
-            val orderIndex = homeCategoryOrder.withIndex().associate { it.value to it.index }
+            val normalizedOrder = normalizeHomeCategoryKeys(categoryOrder)
+            val orderIndex = normalizedOrder.withIndex().associate { it.value to it.index }
             categories
                 .filterNot { it.key in hiddenKeys }
                 .sortedBy { orderIndex[it.key] ?: Int.MAX_VALUE }

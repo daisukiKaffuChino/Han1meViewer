@@ -22,10 +22,10 @@ import io.github.daisukikaffuchino.utils.unsafeLazy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -116,21 +116,34 @@ class SearchViewModel(
         loadAssetAs<List<SearchOption>>("search_options/release_date.json").orEmpty()
     }
 
-    private val _searchStateFlow =
-        MutableStateFlow<PagedUiState<HanimeSearchResult>>(PagedUiState.Loading)
-    val searchStateFlow = _searchStateFlow.asStateFlow()
+    private val searchLoader = PagedListLoader<HanimeSearchResult, HanimeInfo>(
+        scope = viewModelScope,
+        key = HanimeInfo::videoCode,
+        extractItems = HanimeSearchResult::list,
+        extractTotalPages = HanimeSearchResult::totalPages,
+        transformIncomingItems = { list ->
+            if (SettingsRepository.showPlayedIndicator && list.isNotEmpty()) {
+                val codes = list.map(HanimeInfo::videoCode)
+                val watchedCodes = withContext(Dispatchers.IO) {
+                    DatabaseRepo.WatchHistory.getWatched(codes).toSet()
+                }
+                list.map { item ->
+                    item.copy(watched = watchedCodes.contains(item.videoCode))
+                }
+            } else {
+                list
+            }
+        },
+        emptyIncomingAsNoMore = false,
+    )
 
-    private val _searchFlow = MutableStateFlow(emptyList<HanimeInfo>())
-    val searchFlow = _searchFlow.asStateFlow()
-
-    private val _totalPagesFlow = MutableStateFlow(1)
-    val totalPagesFlow = _totalPagesFlow.asStateFlow()
+    val searchStateFlow: StateFlow<PagedUiState<HanimeSearchResult>> = searchLoader.uiState
+    val searchFlow: StateFlow<List<HanimeInfo>> = searchLoader.items
+    val totalPagesFlow: StateFlow<Int> = searchLoader.totalPages
     var recyclerViewState: Parcelable? = null
 
     fun clearHanimeSearchResult() {
-        _searchFlow.value = emptyList()
-        _searchStateFlow.value = PagedUiState.Loading
-        _totalPagesFlow.value = 1
+        searchLoader.clear()
     }
 
     fun resetSearchUiState() {
@@ -148,9 +161,7 @@ class SearchViewModel(
         recyclerViewState = null
         gridFirstVisibleItemIndex = 0
         gridFirstVisibleItemScrollOffset = 0
-        _searchFlow.value = emptyList()
-        _searchStateFlow.value = PagedUiState.Loading
-        _totalPagesFlow.value = 1
+        searchLoader.clear()
     }
 
     fun getHanimeSearchResult(
@@ -158,37 +169,22 @@ class SearchViewModel(
         sort: String?, broad: Boolean, date: String?,
         duration: String?, tags: Set<String>, brands: Set<String>,
     ) {
-        viewModelScope.launch {
-            SearchRepository.getHanimeSearchResult(
-                page, query, genre,
-                sort, broad, date ,
-                duration, tags, brands
-            ).collect { state ->
-                _searchStateFlow.value = state
-                if (state is PagedUiState.Success) {
-                    _totalPagesFlow.value = state.data.totalPages
-                    val list = state.data.list
-                    val updatedList = if (SettingsRepository.showPlayedIndicator) {
-                        val codes = list.map { it.videoCode }
-                        val watchedCodes = withContext(Dispatchers.IO) {
-                            DatabaseRepo.WatchHistory.getWatched(codes).toSet()
-                        }
-                        list.map { item ->
-                            item.copy(watched = watchedCodes.contains(item.videoCode))
-                        }
-                    } else {
-                        list
-                    }
-                    if (SettingsRepository.searchPagination) {
-                        _searchFlow.value = updatedList
-                    } else {
-                        _searchFlow.update { prevList ->
-                            (prevList + updatedList).distinctBy(HanimeInfo::videoCode)
-                        }
-                    }
-                }
-            }
-        }
+        val isReplace = SettingsRepository.searchPagination || searchLoader.items.value.isEmpty()
+        searchLoader.loadPage(
+            page = page,
+            replace = isReplace,
+            clearBeforeLoad = false,
+            ignoreIfBusy = false,
+            emitLoadingOnReplace = true,
+            emitLoadingOnAppend = true,
+            fetch = {
+                SearchRepository.getHanimeSearchResult(
+                    page, query, genre,
+                    sort, broad, date,
+                    duration, tags, brands,
+                )
+            },
+        )
     }
 
     fun insertSearchHistory(history: SearchHistoryEntity) {

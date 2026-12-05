@@ -53,7 +53,7 @@ suspend fun saveHomeCategoryPreferences(order: List<String>, hiddenKeys: Set<Str
         hiddenKeys.filterTo(linkedSetOf()) { it in defaultHomeCategoryOrder },
     )
 
-private fun normalizeHomeCategoryKeys(keys: List<String>): List<String> {
+internal fun normalizeHomeCategoryKeys(keys: List<String>): List<String> {
     val defaults = defaultHomeCategoryOrder
     return keys.distinct().filter { it in defaults } + defaults.filterNot { it in keys }
 }

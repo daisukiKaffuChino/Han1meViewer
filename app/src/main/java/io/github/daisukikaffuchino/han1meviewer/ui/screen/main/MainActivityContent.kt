@@ -41,9 +41,11 @@ import io.github.daisukikaffuchino.han1meviewer.HCacheManager
 import io.github.daisukikaffuchino.han1meviewer.logic.state.HanimeErrorKind
 import io.github.daisukikaffuchino.han1meviewer.logic.state.PagedUiState
 import io.github.daisukikaffuchino.han1meviewer.ui.activity.MainActivity
+import io.github.daisukikaffuchino.han1meviewer.ui.component.ChoiceDialog
 import io.github.daisukikaffuchino.han1meviewer.ui.component.UsageNoticeDialog
 import io.github.daisukikaffuchino.han1meviewer.ui.component.HapticTextButton as TextButton
 import io.github.daisukikaffuchino.han1meviewer.ui.component.ConfirmDialog
+import io.github.daisukikaffuchino.han1meviewer.ui.navigation.settings.buildDomainOptions
 import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.HomeRoute
 import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.AppNavigator
 import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.MainDrawerDestination
@@ -68,7 +70,7 @@ fun MainActivityContent(
     onRequireLogin: () -> Unit,
     onSwitchSiteClick: () -> Unit,
     onDismissSiteSwitch: () -> Unit,
-    onConfirmSiteSwitch: () -> Unit,
+    onSelectSite: (String) -> Unit,
     onDismissLogout: () -> Unit,
     onConfirmLogout: () -> Unit,
     onOpenClipboardVideo: (String) -> Unit,
@@ -116,9 +118,13 @@ fun MainActivityContent(
     val currentRoute = backStack.currentKey
     val previousRoute = backStack.backStack.getOrNull(backStack.backStack.lastIndex - 1)
     val selectedDrawerDestination = MainDrawerDestination.fromRoute(backStack.topLevelKey)
+    val configuration = LocalConfiguration.current
+    val siteOptions = remember(activity, configuration) {
+        buildDomainOptions(activity)
+    }
     val drawerEnabled = currentRoute == HomeRoute
     val permanentDrawer = (drawerEnabled || previousRoute == HomeRoute) &&
-            LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     LaunchedEffect(permanentDrawer, drawerEnabled) {
         if (permanentDrawer || !drawerEnabled) drawerState.close()
     }
@@ -310,14 +316,13 @@ fun MainActivityContent(
             )
         }
     }
-    ConfirmDialog(
+    ChoiceDialog(
         visible = showSiteSwitchConfirm,
         title = stringResource(R.string.confirm_switch_site),
-        message = "",
-        confirmText = stringResource(R.string.sure),
-        dismissText = stringResource(R.string.no),
-        onConfirm = onConfirmSiteSwitch,
+        options = siteOptions,
+        selectedValue = SettingsRepository.baseUrl,
         onDismiss = onDismissSiteSwitch,
+        onSelect = onSelectSite,
     )
     ConfirmDialog(
         visible = logoutDialogCloseCurrentPage != null,

@@ -1,37 +1,38 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.mylist
 
-import io.github.daisukikaffuchino.han1meviewer.logic.repository.MyListRepository
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeInfo
 import io.github.daisukikaffuchino.han1meviewer.logic.model.MyListItems
 import io.github.daisukikaffuchino.han1meviewer.logic.model.MyListType
+import io.github.daisukikaffuchino.han1meviewer.logic.repository.MyListRepository
 import io.github.daisukikaffuchino.han1meviewer.logic.state.PagedUiState
 import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
+import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.PagedListLoader
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 abstract class MyListSubViewModel(
     private val scope: CoroutineScope,
 ) {
+    private var pendingReplace = true
+    private var currentOnSuccess: (MyListItems<HanimeInfo>) -> Unit = {}
 
-    protected val itemsStateFlow: MutableStateFlow<PagedUiState<MyListItems<HanimeInfo>>> =
-        MutableStateFlow(PagedUiState.Loading)
+    private val loader = PagedListLoader<MyListItems<HanimeInfo>, HanimeInfo>(
+        scope = scope,
+        key = HanimeInfo::videoCode,
+        extractItems = MyListItems<HanimeInfo>::hanimeInfo,
+        extractTotalPages = MyListItems<HanimeInfo>::maxPage,
+        emptyIncomingAsNoMore = true,
+        onPageLoaded = { _, payload, _ -> currentOnSuccess(payload) },
+    )
 
-    protected val itemsFlow = MutableStateFlow(emptyList<HanimeInfo>())
-
-    protected val mutableLoadedPageCount = MutableStateFlow(0)
-    val loadedPageCount = mutableLoadedPageCount.asStateFlow()
-
-    protected val mutableTotalPages = MutableStateFlow(1)
-    val totalPages = mutableTotalPages.asStateFlow()
-
-    protected val mutableIsLoadingMore = MutableStateFlow(false)
-    val isLoadingMore = mutableIsLoadingMore.asStateFlow()
-
-    protected var isRefreshing = true
+    protected val itemsStateFlow: StateFlow<PagedUiState<MyListItems<HanimeInfo>>> = loader.uiState
+    protected val itemsFlow: StateFlow<List<HanimeInfo>> = loader.items
+    val loadedPageCount: StateFlow<Int> = loader.loadedPage
+    val totalPages: StateFlow<Int> = loader.totalPages
+    val isLoadingMore: StateFlow<Boolean> = loader.isLoadingMore
 
     protected fun loadItems(
         listType: MyListType,
@@ -39,39 +40,22 @@ abstract class MyListSubViewModel(
         page: Int,
         onSuccess: (MyListItems<HanimeInfo>) -> Unit = {},
     ) {
-        mutableIsLoadingMore.value = !isRefreshing && itemsFlow.value.isNotEmpty()
-        scope.launch {
-            MyListRepository.getMyListItems(userId, listType, page).collect { state ->
-                itemsStateFlow.value = state
-                itemsFlow.update { prevList ->
-                    when (state) {
-                        is PagedUiState.Success -> {
-                            onSuccess(state.data)
-                            mutableTotalPages.value = state.data.maxPage
-                            if (state.data.hanimeInfo.isEmpty()) {
-                                itemsStateFlow.update { PagedUiState.NoMoreData }
-                            } else {
-                                mutableLoadedPageCount.value = page
-                            }
-                            val baseList = if (isRefreshing) emptyList() else prevList
-                            isRefreshing = false
-                            mutableIsLoadingMore.value = false
-                            (baseList + state.data.hanimeInfo).distinctBy(HanimeInfo::videoCode)
-                        }
-
-                        is PagedUiState.Loading -> prevList
-                        else -> {
-                            mutableIsLoadingMore.value = false
-                            prevList
-                        }
-                    }
-                }
-            }
-        }
+        val replace = pendingReplace
+        pendingReplace = false
+        currentOnSuccess = onSuccess
+        loader.loadPage(
+            page = page,
+            replace = replace,
+            clearBeforeLoad = false,
+            ignoreIfBusy = false,
+            emitLoadingOnReplace = true,
+            emitLoadingOnAppend = true,
+            fetch = { MyListRepository.getMyListItems(userId, listType, page) },
+        )
     }
 
     protected fun <T, R> deleteItem(
-        deleteCall: suspend () -> kotlinx.coroutines.flow.Flow<UiState<T>>,
+        deleteCall: suspend () -> Flow<UiState<T>>,
         emitTo: MutableSharedFlow<UiState<R>>,
         position: Int,
         mapState: (UiState<T>) -> UiState<R>,
@@ -80,21 +64,15 @@ abstract class MyListSubViewModel(
         scope.launch {
             deleteCall().collect { deleteState ->
                 emitTo.emit(mapState(deleteState))
-                itemsFlow.update { list ->
-                    if (isSuccess(deleteState)) {
-                        list.toMutableList().apply { removeAt(position) }
-                    } else list
+                if (isSuccess(deleteState)) {
+                    loader.removeAt(position)
                 }
             }
         }
     }
 
     open fun clearMyListItems() {
-        isRefreshing = true
-        mutableIsLoadingMore.value = false
-        mutableLoadedPageCount.value = 0
-        mutableTotalPages.value = 1
-        itemsFlow.value = emptyList()
-        itemsStateFlow.value = PagedUiState.Loading
+        pendingReplace = true
+        loader.clear()
     }
 }

@@ -194,10 +194,11 @@ class CommentViewModel : ViewModel() {
                 CommentRepository.getComments(type, code, offset).collect { state ->
                     if (state is UiState.Success && lastCommentCode == code) {
                         _videoCommentFlow.update { prevList ->
-                            val prevIds = prevList.mapNotNull { it.id }.toSet()
-                            prevList + state.data.videoComment.filter {
-                                it.id == null || it.id !in prevIds
-                            }
+                            mergeDistinctByKey(
+                                existing = prevList,
+                                incoming = state.data.videoComment,
+                                key = VideoComments.VideoComment::id,
+                            ).first
                         }
                         _hasMoreComments.value = state.data.hasMoreComments
                         nextCommentOffset = state.data.nextCommentOffset

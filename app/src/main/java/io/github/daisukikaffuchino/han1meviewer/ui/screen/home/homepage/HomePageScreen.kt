@@ -220,6 +220,8 @@ fun HomePageScreen(
                                     onCloseAnnouncement = viewModel::dismissAnnouncements,
                                     contentTopPadding = contentTopPadding,
                                     listState = homeListState,
+                                    categoryOrder = settings.homeCategoryOrder,
+                                    hiddenCategoryKeys = settings.hiddenHomeCategoryKeys,
                                 )
                             }
                         }

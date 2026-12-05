@@ -19,6 +19,7 @@ import io.github.daisukikaffuchino.han1meviewer.logic.model.SubscriptionItem
 import io.github.daisukikaffuchino.han1meviewer.logic.model.SubscriptionVideosItem
 import io.github.daisukikaffuchino.han1meviewer.logic.model.VideoComments
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.home.homepage.HomeCategory
+import io.github.daisukikaffuchino.han1meviewer.ui.screen.home.homepage.HomeHeroItem
 import kotlinx.datetime.LocalDate
 
 
@@ -159,6 +160,33 @@ val fakeBanner = listOf(
         picUrl = "https://vdownload.hembed.com/image/thumbnail/101573l.jpg",
         videoCode = "101573",
     )
+)
+
+val fakeHeroItems = listOf(
+    HomeHeroItem(
+        imageUrl = "https://vdownload.hembed.com/image/thumbnail/101573l.jpg",
+        title = "【新作】小悪魔の補習計画 - 第1話",
+        subtitle = "クラスで一番真面目な委員長が、放課後に秘密の補習を…",
+        videoCode = "101573",
+    ),
+    HomeHeroItem(
+        imageUrl = "https://vdownload.hembed.com/image/thumbnail/101574l.jpg",
+        title = "姐姐的秘密训练",
+        subtitle = "Studio A · 22.1万 · 2天前",
+        videoCode = "101574",
+    ),
+    HomeHeroItem(
+        imageUrl = "https://vdownload.hembed.com/image/thumbnail/101575l.jpg",
+        title = "放学后的约定",
+        subtitle = "Studio B · 58.3万 · 3天前",
+        videoCode = "101575",
+    ),
+    HomeHeroItem(
+        imageUrl = "https://vdownload.hembed.com/image/thumbnail/101576l.jpg",
+        title = "班长的福利日",
+        subtitle = "Studio C · 30.0万 · 5天前",
+        videoCode = "101576",
+    ),
 )
 
 val fakeAnnouncements = listOf(

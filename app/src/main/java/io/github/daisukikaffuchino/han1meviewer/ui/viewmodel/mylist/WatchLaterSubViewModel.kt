@@ -11,7 +11,6 @@ import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.AppViewModel.csrfTo
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.CoroutineScope
 
 class WatchLaterSubViewModel(scope: CoroutineScope) :
@@ -19,8 +18,8 @@ class WatchLaterSubViewModel(scope: CoroutineScope) :
 
     override var watchLaterPage = 1
 
-    override val watchLaterStateFlow: StateFlow<PagedUiState<MyListItems<HanimeInfo>>> = itemsStateFlow.asStateFlow()
-    override val watchLaterFlow: StateFlow<List<HanimeInfo>> = itemsFlow.asStateFlow()
+    override val watchLaterStateFlow: StateFlow<PagedUiState<MyListItems<HanimeInfo>>> = itemsStateFlow
+    override val watchLaterFlow: StateFlow<List<HanimeInfo>> = itemsFlow
 
     override fun getMyWatchLaterItems(page: Int) {
         loadItems(MyListType.WATCH_LATER, SettingsRepository.savedUserId, page)

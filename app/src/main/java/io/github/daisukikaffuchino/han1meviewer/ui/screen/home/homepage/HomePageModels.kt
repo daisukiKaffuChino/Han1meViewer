@@ -40,3 +40,18 @@ data class HomeCategory(
     val tags: String? = null,
     val videos: List<HanimeInfo>
 )
+
+/**
+ * 首页顶部 Hero 轮播项，用于统一表示官网运营位与下方分类行混排的视频条目。
+ *
+ * @param imageUrl 轮播封面图片地址。
+ * @param title 主标题。
+ * @param subtitle 副标题（官网运营位为简介，视频条目为作者/播放量/上传时间摘要）。
+ * @param videoCode 对应的视频编号，可能为空。
+ */
+data class HomeHeroItem(
+    val imageUrl: String,
+    val title: String,
+    val subtitle: String? = null,
+    val videoCode: String? = null,
+)

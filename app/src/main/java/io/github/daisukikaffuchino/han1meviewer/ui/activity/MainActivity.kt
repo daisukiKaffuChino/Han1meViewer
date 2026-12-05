@@ -23,8 +23,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
-import io.github.daisukikaffuchino.han1meviewer.HanimeConstants.ANIME_URL
-import io.github.daisukikaffuchino.han1meviewer.HanimeConstants.HANIME_URL
 import io.github.daisukikaffuchino.han1meviewer.BuildConfig
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import io.github.daisukikaffuchino.han1meviewer.R
@@ -88,7 +86,7 @@ class MainActivity : BaseActivity() {
                 onRequireLogin = { openLogin() },
                 onSwitchSiteClick = { showSiteSwitchConfirm = true },
                 onDismissSiteSwitch = { showSiteSwitchConfirm = false },
-                onConfirmSiteSwitch = ::confirmSiteSwitch,
+                onSelectSite = ::switchSite,
                 onDismissLogout = { logoutDialogCloseCurrentPage = null },
                 onConfirmLogout = ::confirmLogout,
                 onOpenClipboardVideo = ::showVideoDetailFragment,
@@ -212,15 +210,16 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    private fun confirmSiteSwitch() {
+    private fun switchSite(targetUrl: String) {
         showSiteSwitchConfirm = false
-        val currentSite = SettingsRepository.baseUrl
-        val avSite = HANIME_URL[3]
-        val selectedBaseUrl = SettingsRepository.selectedBaseUrl
+        if (targetUrl == SettingsRepository.baseUrl) return
         lifecycleScope.launch {
             SettingsRepository.update {
-                if (currentSite in ANIME_URL) it.copy(selectedBaseUrl = currentSite, domainName = avSite)
-                else it.copy(selectedBaseUrl = selectedBaseUrl, domainName = selectedBaseUrl)
+                it.copy(
+                    selectedBaseUrl = targetUrl,
+                    domainName = targetUrl,
+                    useCustomMirrorSite = false,
+                )
             }
             delay(500)
             ActivityManager.restart(killProcess = true)
