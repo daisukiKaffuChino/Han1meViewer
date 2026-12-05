@@ -40,7 +40,7 @@
     <string name="comment_not_found">未发现评论</string>
     <string name="hanime_list">新番列表</string>
     <string name="latest_hanime_list_monthly">%s 里番新番列表</string>
-    <string name="preview_discontinued_notice">自 2026 年 5 月开始，Hanime1 站方的新番预告已经停更。可选择查看 Getchu 新番预告，可能需要 VPN 才能正常访问。</string>
+    <string name="preview_discontinued_notice">Hanime1 站方已将新番预告迁移至搜索列表且不再按月区分。也可选择查看 Getchu 新番预告，可能需要 VPN 才能正常访问。</string>
     <string name="preview_month_not_updated">站方没有更新该月度的新番预告</string>
     <string name="visit_web_version">访问网页版</string>
     <string name="latest_hanime_comment">%s 新番评论区</string>
@@ -325,7 +325,7 @@
     <string name="download_task_failed_s_reason_s">下载失败：%1$s\n原因为：%2$s</string>
     <string name="download_task_retrying">下载暂时中断，正在重试</string>
     <string name="download_task_retrying_s_reason_s">下载暂时中断：%1$s\n原因：%2$s\n稍后会自动继续。</string>
-    <string name="download_failed_tap_retry">下载失败，点按重试</string>
+    <string name="download_failed_tap_retry">需重试</string>
     <string name="download_error_network">网络连接中断，请检查网络后稍等自动重试。</string>
     <string name="download_error_timeout">连接超时，当前网络可能较慢，稍后会自动重试。</string>
     <string name="download_error_dns">无法解析下载服务器地址，请检查网络或 DNS 设置。</string>

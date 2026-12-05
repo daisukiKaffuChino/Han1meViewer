@@ -17,13 +17,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
@@ -110,7 +108,7 @@ fun PreviewContent(
                         onEvent(
                             PreviewEvent.OnOpenComment(
                                 uiState.currentDateLabel,
-                                uiState.routeState.currentDateCode
+                                uiState.monthHeaderState.dateCode
                             )
                         )
                     }) {
@@ -146,7 +144,6 @@ fun PreviewContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background),
-                contentPadding = PaddingValues(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 item {
@@ -157,43 +154,45 @@ fun PreviewContent(
                     )
                 }
 
-                item {
-                    AnimatedContent(
-                        targetState = uiState.monthHeaderState,
-                        contentKey = { it.dateCode },
-                        transitionSpec = {
-                            val forward = uiState.monthAnimationDirection >= 0
-                            (slideInHorizontally(
-                                animationSpec = tween(420, easing = LinearOutSlowInEasing),
-                                initialOffsetX = { width -> if (forward) width else -width }
-                            ) + fadeIn(
-                                animationSpec = tween(
-                                    320,
-                                    delayMillis = 70,
-                                    easing = LinearOutSlowInEasing
-                                )
-                            )) togetherWith
-                                    (slideOutHorizontally(
-                                        animationSpec = tween(260, easing = FastOutLinearInEasing),
-                                        targetOffsetX = { width -> if (forward) -width else width }
-                                    ) + fadeOut(
-                                        animationSpec = tween(
-                                            190,
-                                            easing = FastOutLinearInEasing
-                                        )
-                                    ))
-                        },
-                        label = "preview_month_header",
-                    ) { animatedHeaderState ->
-                        PreviewHeaderSection(
-                            headerImageUrl = animatedHeaderState.headerImageUrl,
-                            prevLabel = animatedHeaderState.prevLabel,
-                            nextLabel = animatedHeaderState.nextLabel,
-                            canPrev = animatedHeaderState.canPrev,
-                            canNext = animatedHeaderState.canNext,
-                            onPrev = { onEvent(PreviewEvent.OnPrevMonth(animatedHeaderState.dateCode)) },
-                            onNext = { onEvent(PreviewEvent.OnNextMonth(animatedHeaderState.dateCode)) },
-                        )
+                if (SHOW_MONTH_SWITCH) {
+                    item {
+                        AnimatedContent(
+                            targetState = uiState.monthHeaderState,
+                            contentKey = { it.dateCode },
+                            transitionSpec = {
+                                val forward = uiState.monthAnimationDirection >= 0
+                                (slideInHorizontally(
+                                    animationSpec = tween(420, easing = LinearOutSlowInEasing),
+                                    initialOffsetX = { width -> if (forward) width else -width }
+                                ) + fadeIn(
+                                    animationSpec = tween(
+                                        320,
+                                        delayMillis = 70,
+                                        easing = LinearOutSlowInEasing
+                                    )
+                                )) togetherWith
+                                        (slideOutHorizontally(
+                                            animationSpec = tween(260, easing = FastOutLinearInEasing),
+                                            targetOffsetX = { width -> if (forward) -width else width }
+                                        ) + fadeOut(
+                                            animationSpec = tween(
+                                                190,
+                                                easing = FastOutLinearInEasing
+                                            )
+                                        ))
+                            },
+                            label = "preview_month_header",
+                        ) { animatedHeaderState ->
+                            PreviewHeaderSection(
+                                headerImageUrl = animatedHeaderState.headerImageUrl,
+                                prevLabel = animatedHeaderState.prevLabel,
+                                nextLabel = animatedHeaderState.nextLabel,
+                                canPrev = animatedHeaderState.canPrev,
+                                canNext = animatedHeaderState.canNext,
+                                onPrev = { onEvent(PreviewEvent.OnPrevMonth(animatedHeaderState.dateCode)) },
+                                onNext = { onEvent(PreviewEvent.OnNextMonth(animatedHeaderState.dateCode)) },
+                            )
+                        }
                     }
                 }
 
@@ -247,7 +246,6 @@ fun PreviewContent(
                                     beyondViewportPageCount = 1,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 620.dp)
                                         .animateContentSize(),
                                     verticalAlignment = Alignment.Top,
                                 ) { page ->
@@ -306,6 +304,9 @@ private fun PreviewSourceNoticeCard(
         }
     }
 }
+
+// 網站改版後搜索結果不再按月份區分，暫時隱藏月份切換按鈕。
+private const val SHOW_MONTH_SWITCH = false
 
 @Composable
 private fun PreviewHeaderSection(

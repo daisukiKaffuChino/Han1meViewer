@@ -12,9 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import io.github.daisukikaffuchino.han1meviewer.ui.component.CardContainerSurface
 import io.github.daisukikaffuchino.han1meviewer.ui.component.HapticButton as Button
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -48,9 +49,10 @@ fun PreviewInfoCard(
     onOpenVideo: (String?) -> Unit,
     onOpenImage: (Int, List<String>) -> Unit,
 ) {
-    ElevatedCard(
+    CardContainerSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column {
             Box(
@@ -146,9 +148,9 @@ fun PreviewInfoCard(
                             previewInfo.relatedPicsUrl,
                             key = { index, _ -> "$index-${previewInfo.videoCode}" }
                         ) { index, url ->
-                            ElevatedCard(
+                            Surface(
                                 onClick = { onOpenImage(index, previewInfo.relatedPicsUrl) },
-                                shape = RoundedCornerShape(16.dp)
+                                shape = RoundedCornerShape(16.dp),
                             ) {
                                 AsyncImage(
                                     model = url,

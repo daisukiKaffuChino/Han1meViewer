@@ -42,6 +42,9 @@ object Parser {
 
     fun hanimePreview(body: String): UiState<HanimePreview> = HanimePreviewParser.parse(body)
 
+    fun hanimePreviewFromSearch(list: List<HanimeInfo>): HanimePreview =
+        HanimePreviewParser.fromSearch(list)
+
     fun myListItems(body: String): PagedUiState<MyListItems<HanimeInfo>> =
         HanimeListParser.myListItems(body)
 
