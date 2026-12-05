@@ -8,6 +8,7 @@ import io.github.daisukikaffuchino.han1meviewer.logic.model.HomePage
 import io.github.daisukikaffuchino.han1meviewer.logic.model.MyListItems
 import io.github.daisukikaffuchino.han1meviewer.logic.model.MySubscriptions
 import io.github.daisukikaffuchino.han1meviewer.logic.model.Playlists
+import io.github.daisukikaffuchino.han1meviewer.logic.model.PostCommentResult
 import io.github.daisukikaffuchino.han1meviewer.logic.model.UserAccount
 import io.github.daisukikaffuchino.han1meviewer.logic.model.VideoComments
 import io.github.daisukikaffuchino.han1meviewer.logic.parser.HanimeCommentParser
@@ -56,7 +57,15 @@ object Parser {
 
     fun comments(body: String): UiState<VideoComments> = HanimeCommentParser.comments(body)
 
+    fun commentsPage(body: String): UiState<VideoComments> = HanimeCommentParser.commentsPage(body)
+
     fun commentReply(body: String): UiState<VideoComments> = HanimeCommentParser.commentReply(body)
+
+    fun postCommentResponse(body: String): UiState<PostCommentResult> =
+        HanimeCommentParser.postCommentResponse(body)
+
+    fun postReplyResponse(body: String): UiState<PostCommentResult> =
+        HanimeCommentParser.postReplyResponse(body)
 
     fun reportCommentResponse(body: String): UiState<String> =
         HanimeCommentParser.reportCommentResponse(body)

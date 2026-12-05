@@ -2,11 +2,13 @@ package io.github.daisukikaffuchino.han1meviewer.ui.screen.video
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.daisukikaffuchino.han1meviewer.R
+import io.github.daisukikaffuchino.han1meviewer.VIDEO_COMMENT_PREFIX
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeInfo
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
@@ -14,6 +16,7 @@ import io.github.daisukikaffuchino.han1meviewer.ui.bridge.VideoPageHost
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.CommentViewModel
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.VideoViewModel
 import io.github.daisukikaffuchino.utils.application
+import kotlinx.coroutines.launch
 
 @Composable
 fun VideoRouteContent(
@@ -53,6 +56,43 @@ fun VideoRouteContent(
             add(VideoTabItem(R.string.introduction))
             if (!fromDownload && !disableComments) {
                 add(VideoTabItem(R.string.comment, badgeCount = hostUiState.commentBadgeCount))
+            }
+        }
+    }
+
+    // 评论加载与角标同步上提到 VideoRouteContent：
+    // 角标优先取影片页解析出的评论总数（#tab-comments-count）：
+    // 2025-11 改版后评论分批加载（每批 100 条），列表大小只是已加载条数，
+    // 大于 100 时用 size 会错误地显示 100。
+    LaunchedEffect(videoCode, fromDownload, disableComments) {
+        if (fromDownload || disableComments) return@LaunchedEffect
+        commentViewModel.code = videoCode
+        commentViewModel.getCommentIfNeeded(VIDEO_COMMENT_PREFIX, videoCode)
+        launch {
+            videoViewModel.hanimeVideoFlow.collect { video ->
+                val total = video?.commentCount
+                if (total != null && total > 0) {
+                    videoViewModel.setCommentBadgeCount(total)
+                }
+            }
+        }
+        launch {
+            // 發表評論成功後，響應帶新的評論總數，直接更新角標
+            commentViewModel.postCommentFlow.collect { state ->
+                val count = (state as? UiState.Success)?.data?.commentCount
+                if (count != null && count > 0) {
+                    videoViewModel.setCommentBadgeCount(count)
+                }
+            }
+        }
+        commentViewModel.videoCommentStateFlow.collect { state ->
+            if (state is UiState.Success) {
+                commentViewModel.currentUserId = state.data.currentUserId
+                // 影片页总数可用时不覆盖；下载播放等无总数的场景退回列表大小
+                val pageTotal = videoViewModel.hanimeVideoFlow.value?.commentCount
+                if (pageTotal == null || pageTotal <= 0) {
+                    videoViewModel.setCommentBadgeCount(state.data.videoComment.size)
+                }
             }
         }
     }

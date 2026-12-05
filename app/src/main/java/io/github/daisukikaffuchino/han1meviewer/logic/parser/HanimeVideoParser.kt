@@ -288,6 +288,9 @@ internal object HanimeVideoParser {
             )
         } else null
         val originalComic = parseBody.selectFirst("a.video-comic-btn")?.attr("href")
+        // 2025-11 改版後評論分批加載（每批 100 條），評論總數從影片頁的 tab 計數拿
+        val commentCount = parseBody.selectFirst("#tab-comments-count")
+            ?.text()?.trim()?.toIntOrNull()
 
         return UiState.Success(
             HanimeVideo(
@@ -314,7 +317,8 @@ internal object HanimeVideoParser {
                 isUnlike = unlikeStatus == "1",
                 csrfToken = csrfToken,
                 currentUserId = currentUserId,
-                originalComic = originalComic
+                originalComic = originalComic,
+                commentCount = commentCount
             )
         )
     }

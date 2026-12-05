@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -163,9 +164,10 @@ fun HKeyframeSettingsRouteScreen(
     embedded: Boolean = false,
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val coroutineScope = rememberCoroutineScope()
     val settings by SettingsRepository.settings.collectAsStateWithLifecycle()
-    val uiState = remember(settings, context) { buildHKeyframeSettingsUiState(context) }
+    val uiState = remember(settings, context, configuration) { buildHKeyframeSettingsUiState(context) }
 
     HKeyframeSettingsScreen(
         state = uiState,

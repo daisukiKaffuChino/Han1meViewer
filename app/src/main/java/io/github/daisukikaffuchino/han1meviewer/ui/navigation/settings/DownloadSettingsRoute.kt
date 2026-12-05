@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun DownloadSettingsRouteScreen(embedded: Boolean = false) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val coroutineScope = rememberCoroutineScope()
     val settings by SettingsRepository.settings.collectAsStateWithLifecycle()
     var showDownloadPathDialog by remember { mutableStateOf(false) }
@@ -55,7 +57,7 @@ fun DownloadSettingsRouteScreen(embedded: Boolean = false) {
     var showSpecifyPathDialog by remember { mutableStateOf(false) }
     var importProgress by remember { mutableStateOf<ImportProgress?>(null) }
     val dao = remember { DownloadDatabase.instance.hanimeDownloadDao }
-    val uiState = remember(settings, context) { buildDownloadSettingsUiState(context) }
+    val uiState = remember(settings, context, configuration) { buildDownloadSettingsUiState(context) }
 
     val openDirectoryPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()

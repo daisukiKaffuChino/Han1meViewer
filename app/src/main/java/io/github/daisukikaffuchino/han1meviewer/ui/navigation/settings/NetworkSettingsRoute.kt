@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
@@ -89,7 +90,8 @@ fun NetworkSettingsRouteScreen(
     val delayHandler = remember { Handler(Looper.getMainLooper()) }
     val dohHandler = remember { Handler(Looper.getMainLooper()) }
     val executor = remember { Executors.newCachedThreadPool() }
-    val uiState = remember(settings, context) { buildNetworkSettingsUiState(context) }
+    val configuration = LocalConfiguration.current
+    val uiState = remember(settings, context, configuration) { buildNetworkSettingsUiState(context) }
     val networkTimeoutText = stringResource(R.string.network_timeout_text)
     val customMirrorInvalidText = stringResource(R.string.custom_mirror_site_invalid)
     val customMirrorTestingText = stringResource(R.string.custom_mirror_site_testing)

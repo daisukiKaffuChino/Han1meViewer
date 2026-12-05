@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.logic.repository.CommentRepository
 import io.github.daisukikaffuchino.han1meviewer.logic.model.CommentPlace
+import io.github.daisukikaffuchino.han1meviewer.logic.model.PostCommentResult
 import io.github.daisukikaffuchino.han1meviewer.logic.model.ReportReason
 import io.github.daisukikaffuchino.han1meviewer.logic.model.VideoCommentArgs
 import io.github.daisukikaffuchino.han1meviewer.logic.model.VideoComments
@@ -18,6 +19,7 @@ import io.github.daisukikaffuchino.utils.applicationContext
 import io.github.daisukikaffuchino.utils.loadAssetAs
 import io.github.daisukikaffuchino.utils.SonnerToast
 import io.github.daisukikaffuchino.utils.unsafeLazy
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -62,15 +64,36 @@ class CommentViewModel : ViewModel() {
     private val _videoCommentFlow = MutableStateFlow(emptyList<VideoComments.VideoComment>())
     val videoCommentFlow = _videoCommentFlow.asStateFlow()
 
+    private var commentRequestJob: Job? = null
+
+    /**
+     * 2025-11 改版：评论分批加载（每批 100 条）。
+     * 首屏响应带分页信息，列表滚到底部时用 nextCommentOffset 拉取下一批。
+     */
+    private val _hasMoreComments = MutableStateFlow(false)
+    val hasMoreCommentsFlow = _hasMoreComments.asStateFlow()
+
+    private var nextCommentOffset: Int? = null
+    private var currentCommentType: String? = null
+    private var loadingMoreComments = false
+    private var loadMoreJob: Job? = null
+
+    /**
+     * 最近一次請求的評論目標（影片代碼或預覽月份）。
+     * 用於避免把上一個月份的預取評論誤用到新的月份。
+     */
+    var lastCommentCode: String? = null
+        private set
+
     private val _videoReplyFlow = MutableStateFlow(emptyList<VideoComments.VideoComment>())
     val videoReplyFlow = _videoReplyFlow.asStateFlow()
 
     private val _postCommentFlow =
-        MutableSharedFlow<UiState<Unit>>(replay = 0)
+        MutableSharedFlow<UiState<PostCommentResult>>(replay = 0)
     val postCommentFlow = _postCommentFlow.asSharedFlow()
 
     private val _postReplyFlow =
-        MutableSharedFlow<UiState<Unit>>(replay = 0)
+        MutableSharedFlow<UiState<PostCommentResult>>(replay = 0)
     val postReplyFlow = _postReplyFlow.asSharedFlow()
 
     private val _commentLikeFlow =
@@ -107,14 +130,31 @@ class CommentViewModel : ViewModel() {
         commentUiStateMap[code] = current.copy(childCommentId = childCommentId)
     }
 
-    fun clearCommentData(){
+    fun clearCommentData() {
+        commentRequestJob?.cancel()
+        commentRequestJob = null
+        loadMoreJob?.cancel()
+        loadMoreJob = null
+        _hasMoreComments.value = false
+        nextCommentOffset = null
         _videoCommentFlow.value = emptyList()
     }
+
     fun getComment(type: String, code: String) {
-        viewModelScope.launch {
+        lastCommentCode = code
+        currentCommentType = type
+        _hasMoreComments.value = false
+        nextCommentOffset = null
+        commentRequestJob?.cancel()
+        loadMoreJob?.cancel()
+        commentRequestJob = viewModelScope.launch {
             _videoCommentStateFlow.value = UiState.Loading
             CommentRepository.getComments(type, code).collect { state ->
                 _videoCommentStateFlow.value = state
+                if (state is UiState.Success) {
+                    _hasMoreComments.value = state.data.hasMoreComments
+                    nextCommentOffset = state.data.nextCommentOffset
+                }
                 _videoCommentFlow.update { prevList ->
                     when (state) {
                         is UiState.Success -> state.data.videoComment
@@ -122,6 +162,49 @@ class CommentViewModel : ViewModel() {
                         else -> prevList
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * 预取/进场场景的加载：同一目标已成功加载过或正在加载则跳过请求。
+     */
+    fun getCommentIfNeeded(type: String, code: String) {
+        if (lastCommentCode == code &&
+            currentCommentType == type &&
+            (_videoCommentStateFlow.value is UiState.Success || commentRequestJob?.isActive == true)
+        ) {
+            return
+        }
+        getComment(type, code)
+    }
+
+    /**
+     * 加载下一批评论（网站每批 100 条）。列表滚动接近底部时调用，
+     * 无更多分页或正在加载时为空操作；与网站一致按 data-comment-id 去重。
+     */
+    fun loadMoreComments() {
+        val type = currentCommentType ?: return
+        val code = lastCommentCode ?: return
+        if (!_hasMoreComments.value || loadingMoreComments) return
+        val offset = nextCommentOffset ?: return
+        loadingMoreComments = true
+        loadMoreJob = viewModelScope.launch {
+            try {
+                CommentRepository.getComments(type, code, offset).collect { state ->
+                    if (state is UiState.Success && lastCommentCode == code) {
+                        _videoCommentFlow.update { prevList ->
+                            val prevIds = prevList.mapNotNull { it.id }.toSet()
+                            prevList + state.data.videoComment.filter {
+                                it.id == null || it.id !in prevIds
+                            }
+                        }
+                        _hasMoreComments.value = state.data.hasMoreComments
+                        nextCommentOffset = state.data.nextCommentOffset
+                    }
+                }
+            } finally {
+                loadingMoreComments = false
             }
         }
     }
@@ -155,7 +238,23 @@ class CommentViewModel : ViewModel() {
     ) {
         viewModelScope.launch {
             CommentRepository.postComment(csrfToken, currentUserId, targetUserId, type, text)
-                .collect(_postCommentFlow::emit)
+                .collect { state ->
+                    _postCommentFlow.emit(state)
+                    // 網站響應直接帶新評論，本地插入到列表頂部（與網頁前端一致），
+                    // 不再重新拉取——評論超過一批（100 條）時新評論不一定在第一頁，
+                    // 盲目刷新反而看不到自己的評論，還會丟掉已加載的分頁。
+                    val newComment = (state as? UiState.Success)?.data?.comment
+                    if (newComment != null) {
+                        _videoCommentFlow.update { prev ->
+                            val key = newComment.id
+                            if (key != null && prev.any { it.id == key }) {
+                                prev
+                            } else {
+                                listOf(newComment) + prev
+                            }
+                        }
+                    }
+                }
         }
     }
 
@@ -165,7 +264,29 @@ class CommentViewModel : ViewModel() {
     ) {
         viewModelScope.launch {
             CommentRepository.postCommentReply(csrfToken, replyCommentId, text)
-                .collect(_postReplyFlow::emit)
+                .collect { state ->
+                    _postReplyFlow.emit(state)
+                    val result = (state as? UiState.Success)?.data ?: return@collect
+                    // 新回覆直接插入子評論列表末尾
+                    result.comment?.let { newReply ->
+                        _videoReplyFlow.update { prev -> prev + newReply }
+                    }
+                    // 父評論的「查看 N 則回覆」+1
+                    result.parentCommentId?.let { parentId ->
+                        _videoCommentFlow.update { prev ->
+                            prev.map { comment ->
+                                if (comment.replyTargetIdOrNull == parentId) {
+                                    comment.copy(
+                                        hasMoreReplies = true,
+                                        replyCount = (comment.replyCount ?: 0) + 1,
+                                    )
+                                } else {
+                                    comment
+                                }
+                            }
+                        }
+                    }
+                }
         }
     }
 
@@ -201,7 +322,6 @@ class CommentViewModel : ViewModel() {
                 commentPlace,
                 comment.post.foreignId,
                 isPositive,
-                comment.post.likeUserId,
                 comment.post.commentLikesCount ?: 0,
                 comment.post.commentLikesSum ?: 0,
                 likeCommentStatus,

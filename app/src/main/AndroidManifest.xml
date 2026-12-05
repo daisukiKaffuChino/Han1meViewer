@@ -55,7 +55,7 @@
         <!-- MainActivity 本体：无 launcher 配置 -->
         <activity
             android:name=".ui.activity.MainActivity"
-            android:configChanges="orientation|smallestScreenSize|screenLayout|screenSize|keyboardHidden"
+            android:configChanges="orientation|smallestScreenSize|screenLayout|screenSize|keyboardHidden|locale|layoutDirection"
             android:exported="true"
             android:launchMode="singleTask"
             android:supportsPictureInPicture="true"

@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -89,6 +90,7 @@ fun HomeSettingsRouteScreen(
     onNavigateToEchTest: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val uriHandler = LocalUriHandler.current
     val coroutineScope = rememberCoroutineScope()
     val settings by SettingsRepository.settings.collectAsStateWithLifecycle()
@@ -216,7 +218,7 @@ fun HomeSettingsRouteScreen(
     val fakeNameCornhub = stringResource(R.string.app_name_fake_cornhub)
     val fakeNameXXT = stringResource(R.string.app_name_fake_xxt)
 
-    val launcherItems = remember(context) {
+    val launcherItems = remember(hanimeAppName, fakeNameCalc, fakeNameCornhub, fakeNameXXT) {
         listOf(
             LauncherItem(
                 name = hanimeAppName,
@@ -243,12 +245,12 @@ fun HomeSettingsRouteScreen(
 
     var cacheSummary by remember { mutableStateOf("") }
 
-    LaunchedEffect(cacheKey) {
+    LaunchedEffect(cacheKey, configuration) {
         cacheSummary = withContext(Dispatchers.IO) {
             generateClearCacheSummary(context, context.cacheDir?.folderSize ?: 0L).toString()
         }
     }
-    val uiState = remember(settings, cacheSummary, launcherItems, context) {
+    val uiState = remember(settings, cacheSummary, launcherItems, context, configuration) {
         buildHomeSettingsUiState(
             context = context,
             launcherItems = launcherItems,

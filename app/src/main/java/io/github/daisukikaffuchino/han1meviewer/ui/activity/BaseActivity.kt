@@ -1,5 +1,6 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.activity
 
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -22,6 +23,7 @@ import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import io.github.daisukikaffuchino.han1meviewer.ui.component.WindowPredictiveBackBlocker
 import io.github.daisukikaffuchino.han1meviewer.ui.navigation.SanitizingOnBackInvokedDispatcher
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.HanimeTheme
+import io.github.daisukikaffuchino.han1meviewer.util.AppLanguageManager
 import io.github.daisukikaffuchino.utils.SonnerToast
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -61,6 +63,11 @@ abstract class BaseActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         setSecureMode(SettingsRepository.secureMode)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        AppLanguageManager.syncDefaultLocale(newConfig)
     }
 
     fun setSecureMode(enabled: Boolean) {

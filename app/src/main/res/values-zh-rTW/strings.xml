@@ -503,6 +503,8 @@
     <string name="report_failed">檢舉失敗，原因：%s，請聯絡開發者</string>
     <string name="report_success">檢舉成功</string>
     <string name="comment_too_short">評論內容太短，請至少輸入 5 個字元</string>
+    <string name="comment_post_success">評論送出成功！</string>
+    <string name="reply_post_success">回覆送出成功！</string>
     <string name="sort_by_newest">最新</string>
     <string name="sort_by_oldest">最早</string>
     <string name="sort_by_replies">回覆最多</string>

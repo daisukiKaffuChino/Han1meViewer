@@ -197,8 +197,8 @@ internal object HanimeApi {
 
     //<editor-fold desc="Comment">
 
-    suspend fun getComments(type: String, code: String): Response<ResponseBody> =
-        HanimeNetwork.commentService.getComments(type, code)
+    suspend fun getComments(type: String, code: String, offset: Int? = null): Response<ResponseBody> =
+        HanimeNetwork.commentService.getComments(type, code, offset)
 
     suspend fun getCommentReply(commentId: String): Response<ResponseBody> =
         HanimeNetwork.commentService.getCommentReply(commentId)
@@ -227,7 +227,6 @@ internal object HanimeApi {
         commentPlace: String,
         foreignId: String?,
         isPositive: Boolean, // 你選擇的是讚還是踩，1是讚，0是踩
-        likeUserId: String?,
         commentLikesCount: Int,
         commentLikesSum: Int,
         likeCommentStatus: Boolean, // 你之前有沒有點過讚，1是0否
@@ -235,7 +234,7 @@ internal object HanimeApi {
     ): Response<ResponseBody> = HanimeNetwork.commentService.likeComment(
         csrfToken, commentPlace, foreignId,
         if (isPositive) 1 else 0,
-        likeUserId, commentLikesCount, commentLikesSum,
+        commentLikesCount, commentLikesSum,
         if (likeCommentStatus) 1 else 0,
         if (unlikeCommentStatus) 1 else 0
     )

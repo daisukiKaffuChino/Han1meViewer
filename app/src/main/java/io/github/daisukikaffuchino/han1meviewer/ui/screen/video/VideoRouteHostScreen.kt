@@ -137,9 +137,7 @@ fun VideoRouteHostScreen(
             SonnerToast.info(R.string.large_screen_tablet_mode_hint)
         }
     }
-    val stringLongPressShare = remember(activity) {
-        activity.getString(R.string.long_press_share_to_copy)
-    }
+    val stringLongPressShare = stringResource(R.string.long_press_share_to_copy)
     val genres = remember(SettingsRepository.baseUrl) {
         loadAssetAs<List<SearchOption>>(
             if (SettingsRepository.baseUrl == io.github.daisukikaffuchino.han1meviewer.HanimeConstants.HANIME_URL[3]) {

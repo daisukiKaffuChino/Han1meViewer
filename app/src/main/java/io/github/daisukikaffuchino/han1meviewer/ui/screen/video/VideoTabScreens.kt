@@ -26,6 +26,8 @@ import io.github.daisukikaffuchino.han1meviewer.ui.theme.HanimeDefaults
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.HanimeTheme
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.CommentViewModel
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.VideoViewModel
+import io.github.daisukikaffuchino.utils.SonnerToast
+import io.github.daisukikaffuchino.utils.application
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -157,21 +159,52 @@ fun RenderVideoCommentContent(
         ),
     )
     val scope = rememberCoroutineScope()
+    val canLoadMoreComments by viewModel.hasMoreCommentsFlow.collectAsStateWithLifecycle()
 
-    HanimeTheme {
-        LaunchedEffect(videoCode) {
-            viewModel.code = videoCode
-            viewModel.getComment(VIDEO_COMMENT_PREFIX, videoCode)
-        }
-
-        LaunchedEffect(Unit) {
-            viewModel.videoCommentStateFlow.collect { state ->
-                if (state is UiState.Success) {
-                    viewModel.currentUserId = state.data.currentUserId
-                    pageHost?.showCommentBadge(state.data.videoComment.size)
+    // 發評論/回覆成功的反饋與兜底刷新：
+    // 正常路徑下新評論由 ViewModel 本地插入（網站響應自帶渲染 HTML），
+    // 不重新拉取——評論超過一批（100 條）時新評論不一定在第一頁，
+    // 盲目刷新反而看不到自己的評論，還會丟掉已加載的分頁。
+    LaunchedEffect(videoCode) {
+        viewModel.postCommentFlow.collect { state ->
+            when (state) {
+                is UiState.Success -> {
+                    SonnerToast.success(R.string.comment_post_success)
+                    if (state.data.comment == null) {
+                        viewModel.getComment(VIDEO_COMMENT_PREFIX, videoCode)
+                    }
                 }
+
+                is UiState.Error -> SonnerToast.error(
+                    state.throwable.message ?: application.getString(R.string.send_failed)
+                )
+
+                UiState.Loading, UiState.Empty -> Unit
             }
         }
+    }
+    LaunchedEffect(videoCode) {
+        viewModel.postReplyFlow.collect { state ->
+            when (state) {
+                is UiState.Success -> {
+                    SonnerToast.success(R.string.reply_post_success)
+                    if (state.data.comment == null) {
+                        viewModel.getComment(VIDEO_COMMENT_PREFIX, videoCode)
+                    }
+                }
+
+                is UiState.Error -> SonnerToast.error(
+                    state.throwable.message ?: application.getString(R.string.send_failed)
+                )
+
+                UiState.Loading, UiState.Empty -> Unit
+            }
+        }
+    }
+
+    HanimeTheme {
+        // 评论数据请求与角标收集已上提到 VideoRouteContent：
+        // 影片页总数（#tab-comments-count）优先，避免分批加载时被单页条数覆盖。
 
         childCommentId?.let { currentCommentId ->
             HanimeModalBottomSheet(
@@ -331,6 +364,8 @@ fun RenderVideoCommentContent(
                     reportMessages.emit(CommentMessage(getMessageText(CommentViewModel.Message(R.string.there_is_a_small_issue))))
                 }
             },
+            canLoadMore = canLoadMoreComments,
+            onLoadMore = { viewModel.loadMoreComments() },
             initialFirstVisibleItemIndex = commentUiState.firstVisibleItemIndex,
             initialFirstVisibleItemScrollOffset = commentUiState.firstVisibleItemScrollOffset,
             onCommentScrollChange = { index, offset ->

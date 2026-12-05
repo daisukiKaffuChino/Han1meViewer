@@ -516,6 +516,8 @@
     <string name="report_failed">举报失败，原因：%s，请联系开发者</string>
     <string name="report_success">举报成功</string>
     <string name="comment_too_short">评论内容太短，请至少输入5个字符</string>
+    <string name="comment_post_success">评论发送成功！</string>
+    <string name="reply_post_success">回复发送成功！</string>
     <string name="sort_by_newest">最新</string>
     <string name="sort_by_oldest">最早</string>
     <string name="sort_by_replies">回复最多</string>

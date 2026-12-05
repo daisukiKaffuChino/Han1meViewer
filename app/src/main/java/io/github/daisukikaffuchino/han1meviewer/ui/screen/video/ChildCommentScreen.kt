@@ -40,6 +40,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.daisukikaffuchino.han1meviewer.R
+import io.github.daisukikaffuchino.han1meviewer.logic.model.PostCommentResult
 import io.github.daisukikaffuchino.han1meviewer.logic.model.ReportReason
 import io.github.daisukikaffuchino.han1meviewer.logic.model.VideoCommentArgs
 import io.github.daisukikaffuchino.han1meviewer.logic.model.VideoComments
@@ -73,7 +74,7 @@ fun ChildCommentScreen(
     commentsFlow: StateFlow<List<VideoComments.VideoComment>>,
     commentStateFlow: StateFlow<UiState<VideoComments>>,
     reportMessageFlow: Flow<CommentMessage>,
-    postReplyStateFlow: Flow<UiState<Unit>>,
+    postReplyStateFlow: Flow<UiState<PostCommentResult>>,
     commentLikeStateFlow: Flow<UiState<VideoCommentArgs>>,
     reportReasons: List<ReportReason>,
     isAlreadyLogin: Boolean,
@@ -99,7 +100,6 @@ fun ChildCommentScreen(
 
     val loginFirstText = stringResource(R.string.login_first)
     val sendFailedText = stringResource(R.string.send_failed)
-    val sendSuccessText = stringResource(R.string.send_success)
     val sendingReplyText = stringResource(R.string.sending_reply)
     val commentTooShortText = stringResource(R.string.comment_too_short)
 
@@ -117,8 +117,8 @@ fun ChildCommentScreen(
                 is UiState.Error -> snackbarHostState.showSnackbar(sendFailedText)
                 UiState.Empty -> Unit
                 UiState.Loading -> snackbarHostState.showSnackbar(sendingReplyText)
+                // 成功提示由外層統一以 SonnerToast 展示；這裡刷新子評論列表
                 is UiState.Success -> {
-                    snackbarHostState.showSnackbar(sendSuccessText)
                     onRefresh()
                 }
             }
@@ -318,7 +318,7 @@ private fun ChildCommentScreenPreview() {
             commentsFlow = MutableStateFlow(fakeCommentList),
             commentStateFlow = MutableStateFlow(UiState.Success(VideoComments(fakeCommentList.toMutableList()))),
             reportMessageFlow = flowOf(CommentMessage("")),
-            postReplyStateFlow = flowOf(UiState.Success(Unit)),
+            postReplyStateFlow = flowOf(UiState.Success(PostCommentResult())),
             commentLikeStateFlow = flowOf(
                 UiState.Success(
                     VideoCommentArgs(

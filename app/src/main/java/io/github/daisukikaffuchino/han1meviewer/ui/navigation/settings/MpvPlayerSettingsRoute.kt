@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -20,10 +21,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun MpvPlayerSettingsRouteScreen() {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val coroutineScope = rememberCoroutineScope()
     val settings by SettingsRepository.settings.collectAsStateWithLifecycle()
     var activeDialog by remember { mutableStateOf<MpvChoiceDialog?>(null) }
-    val uiState = remember(settings, context) { buildMpvPlayerSettingsUiState(context) }
+    val uiState = remember(settings, context, configuration) { buildMpvPlayerSettingsUiState(context) }
 
     MpvPlayerSettingsScreen(
         state = uiState,

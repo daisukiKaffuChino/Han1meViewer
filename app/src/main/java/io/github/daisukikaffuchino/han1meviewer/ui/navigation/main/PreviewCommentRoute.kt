@@ -33,6 +33,7 @@ import io.github.daisukikaffuchino.han1meviewer.ui.screen.video.CommentScreen
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.HanimeDefaults
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.CommentViewModel
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.PreviewCommentPrefetcher
+import io.github.daisukikaffuchino.utils.SonnerToast
 import io.github.daisukikaffuchino.utils.application
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -64,15 +65,15 @@ fun PreviewCommentRouteScreen(
         .commentFlow
         .collectAsStateWithLifecycle()
         .value
-    val hasPrefetchedComments = prefetchedComments.isNotEmpty()
+    val hasPrefetchedComments = prefetchedComments.isNotEmpty() &&
+            viewModel.lastCommentCode == route.dateCode
     val reportMessages = remember { kotlinx.coroutines.flow.MutableSharedFlow<CommentMessage>() }
+    val canLoadMoreComments by viewModel.hasMoreCommentsFlow.collectAsStateWithLifecycle()
 
-    LaunchedEffect(route.dateCode, hasPrefetchedComments, prefetchedComments) {
+    LaunchedEffect(route.dateCode) {
         viewModel.code = route.dateCode
-        if (hasPrefetchedComments) {
-            viewModel.updateComments(prefetchedComments)
-        } else {
-            viewModel.getComment(PREVIEW_COMMENT_PREFIX, route.dateCode)
+        if (!hasPrefetchedComments) {
+            viewModel.getCommentIfNeeded(PREVIEW_COMMENT_PREFIX, route.dateCode)
         }
     }
 
@@ -92,18 +93,41 @@ fun PreviewCommentRouteScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(route.dateCode) {
         viewModel.postCommentFlow.collect { state ->
-            if (state is UiState.Success) {
-                viewModel.getComment(PREVIEW_COMMENT_PREFIX, route.dateCode)
+            when (state) {
+                is UiState.Success -> {
+                    SonnerToast.success(R.string.comment_post_success)
+                    // 新評論已由 ViewModel 本地插入；僅當響應解析失敗時退回刷新
+                    if (state.data.comment == null) {
+                        viewModel.getComment(PREVIEW_COMMENT_PREFIX, route.dateCode)
+                    }
+                }
+
+                is UiState.Error -> SonnerToast.error(
+                    state.throwable.message ?: activity.getString(R.string.send_failed)
+                )
+
+                UiState.Loading, UiState.Empty -> Unit
             }
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(route.dateCode) {
         viewModel.postReplyFlow.collect { state ->
-            if (state is UiState.Success) {
-                viewModel.getComment(PREVIEW_COMMENT_PREFIX, route.dateCode)
+            when (state) {
+                is UiState.Success -> {
+                    SonnerToast.success(R.string.reply_post_success)
+                    if (state.data.comment == null) {
+                        viewModel.getComment(PREVIEW_COMMENT_PREFIX, route.dateCode)
+                    }
+                }
+
+                is UiState.Error -> SonnerToast.error(
+                    state.throwable.message ?: activity.getString(R.string.send_failed)
+                )
+
+                UiState.Loading, UiState.Empty -> Unit
             }
         }
     }
@@ -166,7 +190,8 @@ fun PreviewCommentRouteScreen(
                     viewModel.reportComment(
                         reason.reasonKey ?: reason.value,
                         viewModel.currentUserId,
-                        "${SettingsRepository.baseUrl}watch?v=${viewModel.code}",
+                        // 新番預告評論的檢舉應跳回對應月份的預告頁，而非 watch 頁
+                        "${SettingsRepository.baseUrl}previews/${route.dateCode}",
                         comment.reportableType,
                         comment.reportableId,
                     )
@@ -221,7 +246,8 @@ fun PreviewCommentRouteScreen(
                 viewModel.reportComment(
                     reason.reasonKey ?: reason.value,
                     viewModel.currentUserId,
-                    "${SettingsRepository.baseUrl}watch?v=${viewModel.code}",
+                    // 新番預告評論的檢舉應跳回對應月份的預告頁，而非 watch 頁
+                    "${SettingsRepository.baseUrl}previews/${route.dateCode}",
                     comment.reportableType,
                     comment.reportableId,
                 )
@@ -269,6 +295,8 @@ fun PreviewCommentRouteScreen(
                 }
             },
             onSortChange = viewModel::setSortType,
+            canLoadMore = canLoadMoreComments,
+            onLoadMore = { viewModel.loadMoreComments() },
             onComposeComment = { text ->
                 viewModel.currentUserId?.let { id ->
                     viewModel.postComment(id, viewModel.code, PREVIEW_COMMENT_PREFIX, text)
