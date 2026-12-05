@@ -11,11 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -43,8 +42,13 @@ fun TopNavigation(
     onOpenDrawer: () -> Unit,
     onTryCloseDrawer: () -> Boolean,
 ) {
-    var pendingAvatarCropResult by remember { mutableStateOf<String?>(null) }
-    val currentOnTryCloseDrawer by rememberUpdatedState(onTryCloseDrawer)
+    val pendingAvatarCropResultState = remember { mutableStateOf<String?>(null) }
+    // Navigation 3 1.2.2 的 rememberDecoratedNavEntries 仅以 backStack.toList() 缓存 NavEntry，
+    // 需以 State 引用透传动态参数并在 entry 组合体内读取，否则旋转屏幕后首页侧边栏状态会被冻结。
+    val showHomeNavigationIconState = rememberUpdatedState(showHomeNavigationIcon)
+    val homeContentStartPaddingState = rememberUpdatedState(homeContentStartPadding)
+    val onOpenDrawerState = rememberUpdatedState(onOpenDrawer)
+    val onTryCloseDrawerState = rememberUpdatedState(onTryCloseDrawer)
 
     val onBack: () -> Unit = { backStack.removeLast() }
     val onNavigateToVideo: (String) -> Unit = { code -> backStack.add(VideoRoute(code)) }
@@ -100,10 +104,10 @@ fun TopNavigation(
                 registerMainEntries(
                     activity = activity,
                     backStack = backStack,
-                    showHomeNavigationIcon = showHomeNavigationIcon,
-                    homeContentStartPadding = homeContentStartPadding,
-                    onOpenDrawer = onOpenDrawer,
-                    onTryCloseDrawer = { currentOnTryCloseDrawer() },
+                    showHomeNavigationIconState = showHomeNavigationIconState,
+                    homeContentStartPaddingState = homeContentStartPaddingState,
+                    onOpenDrawerState = onOpenDrawerState,
+                    onTryCloseDrawerState = onTryCloseDrawerState,
                     onBack = onBack,
                     onNavigateToVideo = onNavigateToVideo,
                     onNavigateToLocalVideo = onNavigateToLocalVideo,
@@ -112,8 +116,8 @@ fun TopNavigation(
                     activity = activity,
                     backStack = backStack,
                     pageTransitionMetadata = pageTransitionMetadata,
-                    pendingAvatarCropResult = pendingAvatarCropResult,
-                    onPendingAvatarCropResultChange = { pendingAvatarCropResult = it },
+                    pendingAvatarCropResultState = pendingAvatarCropResultState,
+                    onPendingAvatarCropResultChange = { pendingAvatarCropResultState.value = it },
                     onBack = onBack,
                 )
                 registerSettingsEntries(
@@ -138,10 +142,10 @@ fun TopNavigation(
 private fun EntryProviderScope<HanimeScreen>.registerMainEntries(
     activity: MainActivity,
     backStack: TopLevelBackStack<HanimeScreen>,
-    showHomeNavigationIcon: Boolean,
-    homeContentStartPadding: Dp,
-    onOpenDrawer: () -> Unit,
-    onTryCloseDrawer: () -> Boolean,
+    showHomeNavigationIconState: State<Boolean>,
+    homeContentStartPaddingState: State<Dp>,
+    onOpenDrawerState: State<() -> Unit>,
+    onTryCloseDrawerState: State<() -> Boolean>,
     onBack: () -> Unit,
     onNavigateToVideo: (String) -> Unit,
     onNavigateToLocalVideo: (String, String?) -> Unit,
@@ -150,13 +154,13 @@ private fun EntryProviderScope<HanimeScreen>.registerMainEntries(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = homeContentStartPadding),
+                .padding(start = homeContentStartPaddingState.value),
         ) {
             HomeRouteScreen(
                 activity = activity,
-                showNavigationIcon = showHomeNavigationIcon,
-                onOpenDrawer = onOpenDrawer,
-                onTryCloseDrawer = onTryCloseDrawer,
+                showNavigationIcon = showHomeNavigationIconState.value,
+                onOpenDrawer = { onOpenDrawerState.value() },
+                onTryCloseDrawer = { onTryCloseDrawerState.value() },
                 onNavigateToPreview = { backStack.add(PreviewRoute) },
                 onNavigateToSearch = { query -> backStack.add(SearchRoute(query = query)) },
                 onNavigateToSearchAdvanced = { params ->
@@ -216,7 +220,7 @@ private fun EntryProviderScope<HanimeScreen>.registerAccountAndAuthEntries(
     activity: MainActivity,
     backStack: TopLevelBackStack<HanimeScreen>,
     pageTransitionMetadata: Map<String, Any>,
-    pendingAvatarCropResult: String?,
+    pendingAvatarCropResultState: State<String?>,
     onPendingAvatarCropResultChange: (String?) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -228,7 +232,7 @@ private fun EntryProviderScope<HanimeScreen>.registerAccountAndAuthEntries(
             onOpenAvatarCrop = { sourceUri ->
                 backStack.add(AvatarCropRoute(sourceUri))
             },
-            pendingAvatarCropResult = pendingAvatarCropResult,
+            pendingAvatarCropResult = pendingAvatarCropResultState.value,
             onAvatarCropResultConsumed = { onPendingAvatarCropResultChange(null) },
             onRefreshHome = { activity.viewModel.getHomePage() },
             onLogout = { activity.showLogoutConfirmDialog(closeCurrentPageOnConfirm = true) },

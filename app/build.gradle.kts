@@ -102,6 +102,11 @@ android {
     @Suppress("UnstableApiUsage")
     androidResources {
         generateLocaleConfig = true
+        // 仅保留应用支持的语言资源，剔除 Compose / Media3 / Cast 携带的 80+ 冗余语言包
+        localeFilters += listOf("en", "zh-rCN", "zh-rTW")
+        // 排除 mpv-android AAR 内置的 6.2MB 字幕回退字体 subfont.ttf（应用无外挂字幕需求）
+        ignoreAssetsPattern =
+            "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:!subfont.ttf"
     }
 
     packaging {

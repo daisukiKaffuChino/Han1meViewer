@@ -206,16 +206,14 @@ class VideoRouteActions(
             .firstNotNullOfOrNull { candidate -> candidate?.trim()?.takeIf(String::isNotEmpty) }
             .orEmpty()
 
-    private suspend fun enqueueDownloadWork(
+    private fun enqueueDownloadWork(
         videoData: HanimeVideo,
         groupId: Int,
         redownload: Boolean = false,
     ) {
         onRequestNotificationPermission()
         val quality = getCheckedQuality()
-        withContext(Dispatchers.IO) {
-            HCacheManager.saveHanimeVideoInfo(context, viewModel.videoCode, videoData)
-        }
+        HCacheManager.saveHanimeVideoInfoDetached(context, viewModel.videoCode, videoData)
         HanimeDownloadManager.addTask(
             HanimeDownloadWorker.Args(
                 quality = quality,

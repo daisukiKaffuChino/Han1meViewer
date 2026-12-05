@@ -2,6 +2,9 @@ package io.github.daisukikaffuchino.han1meviewer.ui.player
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
 import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
@@ -22,35 +25,63 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import io.github.daisukikaffuchino.han1meviewer.USER_AGENT
 import io.github.daisukikaffuchino.utils.LogUtil
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.milliseconds
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @OptIn(UnstableApi::class)
 class ExoPlaybackEngine(
     context: Context,
 ) : PlaybackEngine, Player.Listener {
     private val appContext = context.applicationContext
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val player = ExoPlayer.Builder(appContext)
-        .setLoadControl(createLoadControl(appContext))
-        .build()
-        .apply {
-            addListener(this@ExoPlaybackEngine)
-        }
+    private val playerThread = HandlerThread(PLAYER_THREAD_NAME).apply { start() }
+    private val playerHandler = Handler(playerThread.looper)
     private val mutableState = MutableStateFlow(PlaybackEngineState())
     private val mutableProgress = MutableStateFlow(PlaybackProgress())
-    private var progressJob: Job? = null
+
+    @Volatile
+    private var exoPlayer: ExoPlayer? = null
+
+    @Volatile
+    private var pendingSurface: Surface? = null
+
+    @Volatile
     private var released = false
+
+    private var progressRunning = false
+    private val progressRunnable = object : Runnable {
+        override fun run() {
+            if (released || !progressRunning) return
+            exoPlayer?.let(::publishProgress)
+            playerHandler.postDelayed(this, PROGRESS_UPDATE_INTERVAL_MS)
+        }
+    }
+
+    init {
+        playerHandler.post {
+            if (released) {
+                playerThread.quitSafely()
+                return@post
+            }
+            val instance = ExoPlayer.Builder(appContext)
+                .setLooper(playerThread.looper)
+                .setLoadControl(createLoadControl(appContext))
+                .build()
+                .apply {
+                    addListener(this@ExoPlaybackEngine)
+                }
+            if (released) {
+                instance.removeListener(this)
+                instance.release()
+                playerThread.quitSafely()
+                return@post
+            }
+            exoPlayer = instance
+            pendingSurface?.let(instance::setVideoSurface)
+        }
+    }
 
     override val state: StateFlow<PlaybackEngineState> = mutableState.asStateFlow()
     override val progress: StateFlow<PlaybackProgress> = mutableProgress.asStateFlow()
@@ -66,111 +97,177 @@ class ExoPlaybackEngine(
             hasRenderedFirstFrame = false,
         )
         mutableProgress.value = PlaybackProgress(positionMs = request.startPositionMs.coerceAtLeast(0L))
-        player.repeatMode = if (request.looping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-        player.setMediaSource(createMediaSource(request))
-        player.prepare()
-        if (request.startPositionMs > 0L) {
-            player.seekTo(request.startPositionMs)
+        postOnPlayerThread { player ->
+            player.repeatMode = if (request.looping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+            player.setMediaSource(createMediaSource(request))
+            player.prepare()
+            if (request.startPositionMs > 0L) {
+                player.seekTo(request.startPositionMs)
+            }
+            player.playWhenReady = request.playWhenReady
+            startProgressUpdates()
+            publishState(player)
+            publishProgress(player)
         }
-        player.playWhenReady = request.playWhenReady
-        startProgressUpdates()
-        publishState()
-        publishProgress()
     }
 
     override fun play() {
         if (released) return
-        player.play()
-        startProgressUpdates()
-        publishState()
+        postOnPlayerThread { player ->
+            player.play()
+            startProgressUpdates()
+            publishState(player)
+        }
     }
 
     override fun pause() {
         if (released) return
-        player.pause()
-        publishState()
-        publishProgress()
+        postOnPlayerThread { player ->
+            player.pause()
+            publishState(player)
+            publishProgress(player)
+        }
     }
 
     override fun setLooping(looping: Boolean) {
         if (released) return
-        player.repeatMode = if (looping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        postOnPlayerThread { player ->
+            player.repeatMode = if (looping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        }
     }
 
     override fun seekTo(positionMs: Long) {
         if (released) return
-        val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0L }
-        val target = positionMs.coerceIn(0L, duration ?: Long.MAX_VALUE)
-        player.seekTo(target)
-        mutableProgress.value = mutableProgress.value.copy(positionMs = target)
+        val safeTarget = positionMs.coerceAtLeast(0L)
+        mutableProgress.value = mutableProgress.value.copy(positionMs = safeTarget)
+        postOnPlayerThread { player ->
+            val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0L }
+            val clamped = safeTarget.coerceIn(0L, duration ?: Long.MAX_VALUE)
+            player.seekTo(clamped)
+            publishProgress(player)
+        }
     }
 
     override fun setPlaybackSpeed(speed: Float) {
         if (released) return
         val safeSpeed = speed.coerceIn(0.25f, 5f)
-        player.playbackParameters = PlaybackParameters(safeSpeed)
-        publishState()
+        postOnPlayerThread { player ->
+            player.playbackParameters = PlaybackParameters(safeSpeed)
+            publishState(player)
+        }
     }
 
     override fun setVolume(volume: Float) {
         if (released) return
-        player.volume = volume.coerceIn(0f, 1f)
+        val safeVolume = volume.coerceIn(0f, 1f)
+        postOnPlayerThread { player ->
+            player.volume = safeVolume
+        }
     }
 
     override fun attachSurface(surface: Surface) {
         if (released) return
-        player.setVideoSurface(surface)
+        pendingSurface = surface
+        postOnPlayerThread { player ->
+            if (pendingSurface === surface) {
+                player.setVideoSurface(surface)
+            }
+        }
     }
 
     override fun detachSurface(surface: Surface) {
         if (released) return
-        player.clearVideoSurface(surface)
+        if (pendingSurface === surface) {
+            pendingSurface = null
+        }
+        if (Looper.myLooper() == playerThread.looper) {
+            exoPlayer?.clearVideoSurface(surface)
+            return
+        }
+        // SurfaceHolder.surfaceDestroyed 返回前同步解绑，防止 MediaCodec 向已销毁表面渲染
+        val latch = CountDownLatch(1)
+        val posted = playerHandler.post {
+            try {
+                if (!released) {
+                    exoPlayer?.clearVideoSurface(surface)
+                }
+            } finally {
+                latch.countDown()
+            }
+        }
+        if (posted) {
+            try {
+                latch.await(SURFACE_DETACH_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
     }
 
     override fun release() {
         if (released) return
         released = true
-        progressJob?.cancel()
-        player.removeListener(this)
-        player.clearVideoSurface()
-        player.release()
-        scope.cancel()
+        pendingSurface = null
         mutableState.value = PlaybackEngineState()
         mutableProgress.value = PlaybackProgress()
+        // 将 ExoPlayer.release() 放到专属后台 Looper 线程执行，避免退出视频页时阻塞主线程掉帧
+        playerHandler.post {
+            stopProgressUpdates()
+            val instance = exoPlayer
+            exoPlayer = null
+            if (instance != null) {
+                try {
+                    instance.removeListener(this)
+                    instance.clearVideoSurface()
+                    instance.release()
+                } catch (e: Exception) {
+                    LogUtil.w(TAG, "Error releasing ExoPlayer: ${e.localizedMessage}")
+                }
+            }
+            // Media3 release 可能会向当前 looper 投递收尾消息，延迟退出避免发送至已死线程
+            playerHandler.postDelayed({
+                playerHandler.removeCallbacksAndMessages(null)
+                playerThread.quitSafely()
+            }, RELEASE_LOOPER_QUIT_DELAY_MS)
+        }
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
-        publishState()
-        publishProgress()
+        val player = exoPlayer ?: return
+        publishState(player)
+        publishProgress(player)
         if (playbackState == Player.STATE_ENDED || playbackState == Player.STATE_IDLE) {
-            progressJob?.cancel()
-            progressJob = null
+            stopProgressUpdates()
         } else {
             startProgressUpdates()
         }
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
-        publishState()
-        publishProgress()
+        val player = exoPlayer ?: return
+        publishState(player)
+        publishProgress(player)
     }
 
     override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
-        publishState()
+        val player = exoPlayer ?: return
+        publishState(player)
     }
 
     override fun onVideoSizeChanged(videoSize: VideoSize) {
-        publishState(videoSize)
+        val player = exoPlayer ?: return
+        publishState(player, videoSize)
     }
 
     override fun onRenderedFirstFrame() {
+        if (released) return
         mutableState.value = mutableState.value.copy(hasRenderedFirstFrame = true)
     }
 
     override fun onPlayerError(error: PlaybackException) {
-        progressJob?.cancel()
-        progressJob = null
+        stopProgressUpdates()
         LogUtil.e(TAG, "Playback failed", error)
+        if (released) return
         mutableState.value = mutableState.value.copy(
             phase = PlaybackPhase.Error,
             isPlaying = false,
@@ -179,17 +276,27 @@ class ExoPlaybackEngine(
         )
     }
 
-    private fun startProgressUpdates() {
-        if (released || progressJob?.isActive == true) return
-        progressJob = scope.launch {
-            while (isActive) {
-                publishProgress()
-                delay(PROGRESS_UPDATE_INTERVAL_MS.milliseconds)
-            }
+    private inline fun postOnPlayerThread(crossinline action: (ExoPlayer) -> Unit) {
+        playerHandler.post {
+            if (released) return@post
+            val player = exoPlayer ?: return@post
+            action(player)
         }
     }
 
-    private fun publishState(videoSize: VideoSize = player.videoSize) {
+    private fun startProgressUpdates() {
+        if (released || progressRunning) return
+        progressRunning = true
+        playerHandler.removeCallbacks(progressRunnable)
+        playerHandler.postDelayed(progressRunnable, PROGRESS_UPDATE_INTERVAL_MS)
+    }
+
+    private fun stopProgressUpdates() {
+        progressRunning = false
+        playerHandler.removeCallbacks(progressRunnable)
+    }
+
+    private fun publishState(player: ExoPlayer, videoSize: VideoSize = player.videoSize) {
         if (released) return
         val buffering = player.playbackState == Player.STATE_BUFFERING
         mutableState.value = mutableState.value.copy(
@@ -209,7 +316,7 @@ class ExoPlaybackEngine(
         )
     }
 
-    private fun publishProgress() {
+    private fun publishProgress(player: ExoPlayer) {
         if (released) return
         val duration = player.duration.takeUnless { it == C.TIME_UNSET }?.coerceAtLeast(0L) ?: 0L
         mutableProgress.value = PlaybackProgress(
@@ -234,7 +341,10 @@ class ExoPlaybackEngine(
 
     private companion object {
         const val TAG = "ExoPlaybackEngine"
+        const val PLAYER_THREAD_NAME = "ExoPlaybackEngine"
         const val PROGRESS_UPDATE_INTERVAL_MS = 200L
+        const val SURFACE_DETACH_TIMEOUT_MS = 200L
+        const val RELEASE_LOOPER_QUIT_DELAY_MS = 500L
         const val MIB = 1024 * 1024
 
         /** 起播只需要 1 秒缓冲，卡顿后重新起播需要 2 秒。 */

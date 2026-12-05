@@ -8,7 +8,9 @@ import androidx.annotation.WorkerThread
 import io.github.daisukikaffuchino.han1meviewer.logic.DatabaseRepo
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeVideo
 import io.github.daisukikaffuchino.han1meviewer.util.SafFileManager
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,8 +33,24 @@ import java.io.OutputStream
 object HCacheManager {
 
     private const val CACHE_INFO_FILE = "info.json"
+    private val cacheScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _storageSwitchNotice = MutableStateFlow(false)
     val storageSwitchNotice = _storageSwitchNotice.asStateFlow()
+
+    /**
+     * 在应用级 IO 作用域中异步落盘 `info.json`，避免阻塞点击下载入队响应，
+     * 也避免离开视频页后页面协程取消导致元数据未写完。
+     */
+    fun saveHanimeVideoInfoDetached(context: Context, videoCode: String, info: HanimeVideo) {
+        val appContext = context.applicationContext
+        cacheScope.launch {
+            try {
+                saveHanimeVideoInfo(appContext, videoCode, info)
+            } catch (e: Throwable) {
+                LogUtil.e("FileSave", "Detached save video info failed for $videoCode", e)
+            }
+        }
+    }
 
     /**
      * 保存 HanimeVideo 信息，用于下载后直接在 APP 内观看

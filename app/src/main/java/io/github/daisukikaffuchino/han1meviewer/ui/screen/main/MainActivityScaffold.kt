@@ -72,10 +72,10 @@ fun MainActivityScaffold(
         targetValue = if (drawerState.targetValue == DrawerValue.Open) 1f else 0f,
         label = "drawer_fraction",
     )
-    val currentContent by rememberUpdatedState(content)
+    val currentContentState = rememberUpdatedState(content)
     val movableContent = remember {
         movableContentOf {
-            currentContent()
+            currentContentState.value()
         }
     }
     val horizontalSafeInsetsModifier = if (applyHorizontalSafeInsets) {
