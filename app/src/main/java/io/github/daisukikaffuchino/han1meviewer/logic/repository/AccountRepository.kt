@@ -20,14 +20,12 @@ object AccountRepository {
         userId: String,
         csrfToken: String?,
         name: String,
-        email: String,
     ) = websiteIOFlow(
         request = {
             HanimeApi.updateUserAccountProfile(
                 userId = userId,
                 csrfToken = csrfToken,
                 name = name,
-                email = email,
             )
         },
         permittedSuccessCode = intArrayOf(302),

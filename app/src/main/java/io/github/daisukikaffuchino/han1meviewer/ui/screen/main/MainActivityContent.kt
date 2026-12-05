@@ -97,8 +97,6 @@ fun MainActivityContent(
     var appAccessGranted by remember {
         mutableStateOf(SettingsRepository.usageNoticeAccepted && SettingsRepository.usageSourceVerified)
     }
-    val isDrawerOpen =
-        drawerState.currentValue == DrawerValue.Open || drawerState.targetValue == DrawerValue.Open
 
     val homeState by viewModel.homePageFlow.collectAsStateWithLifecycle()
     val showStorageSwitchNotice by HCacheManager.storageSwitchNotice.collectAsStateWithLifecycle()
@@ -121,8 +119,8 @@ fun MainActivityContent(
     val drawerEnabled = currentRoute == HomeRoute
     val permanentDrawer = (drawerEnabled || previousRoute == HomeRoute) &&
             LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    LaunchedEffect(permanentDrawer) {
-        if (permanentDrawer) drawerState.close()
+    LaunchedEffect(permanentDrawer, drawerEnabled) {
+        if (permanentDrawer || !drawerEnabled) drawerState.close()
     }
     LaunchedEffect(Unit) {
         val clipboardText = clipboard.getClipEntry()
@@ -197,12 +195,22 @@ fun MainActivityContent(
                 TopNavigation(
                     activity = activity,
                     backStack = backStack,
-                    isDrawerOpen = isDrawerOpen && !permanentDrawer,
                     showHomeNavigationIcon = !permanentDrawer,
                     homeContentStartPadding = if (permanentDrawer) 280.dp else 0.dp,
                     onOpenDrawer = {
                         if (drawerEnabled) {
                             scope.launch { drawerState.open() }
+                        }
+                    },
+                    onTryCloseDrawer = {
+                        if (
+                            !permanentDrawer &&
+                            (drawerState.isOpen || drawerState.targetValue == DrawerValue.Open)
+                        ) {
+                            scope.launch { drawerState.close() }
+                            true
+                        } else {
+                            false
                         }
                     },
                 )

@@ -60,14 +60,14 @@ import io.github.daisukikaffuchino.utils.SonnerToast
  * 首页容器屏幕，负责连接 ViewModel 状态与导航回调。
  *
  * @param viewModel 提供首页数据与公告数据的 ViewModel。
- * @param isDrawerOpen 侧边抽屉是否已打开。
+ * @param showNavigationIcon 是否显示顶部抽屉导航按钮。
+ * @param onEvent 分发首页用户交互事件。
  * @param modifier 作用于屏幕根布局的修饰符。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HomePageScreen(
     viewModel: HomePageViewModel,
-    isDrawerOpen: Boolean,
     showNavigationIcon: Boolean,
     onEvent: (HomeUiEvent) -> Unit,
     modifier: Modifier = Modifier,
@@ -104,8 +104,8 @@ fun HomePageScreen(
         viewModel.initializeHomePage()
     }
 
-    BackHandler(enabled = !isDrawerOpen) {
-        onEvent(HomeUiEvent.ShowExitDialog)
+    BackHandler {
+        onEvent(HomeUiEvent.BackPressed)
     }
 
     val isCurrentlyRefreshing = (pageState as? PagedUiState.Success)?.isRefreshing == true

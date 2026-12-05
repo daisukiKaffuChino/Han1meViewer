@@ -23,8 +23,13 @@ internal object HanimeUserParser {
             .throwIfParseNull("userAccountPage", "avatarUrl")
         val username = parseBody.selectFirst("input[name=name]")?.attr("value")?.trim()
             .throwIfParseNull("userAccountPage", "username")
-        val email = parseBody.selectFirst("input[name=email]")?.attr("value")?.trim()
+        // 2026-11 网站改版：email 输入框不再带 name 属性，改为 id="email"（且 disabled 只读），
+        // 优先使用新版选择器，保留 input[name=email] 作为旧版回退兼容。
+        val emailInput = parseBody.selectFirst("#email")
+            ?: parseBody.selectFirst("input[name=email]")
+        val email = emailInput?.attr("value")?.trim()
             .throwIfParseNull("userAccountPage", "email")
+        val emailEditable = emailInput?.hasAttr("disabled") == false
         val userIdText = parseBody.selectFirst("div.profile-sub-stats-id")?.text()
             .throwIfParseNull("userAccountPage", "userId")
         val userId = Regex("""\d+""").find(userIdText)?.value
@@ -45,6 +50,7 @@ internal object HanimeUserParser {
                 joinedLabel = joinedLabel,
                 subscriberCount = statNumbers.getOrElse(0) { 0 },
                 videoCount = statNumbers.getOrElse(1) { 0 },
+                emailEditable = emailEditable,
             )
         )
     }

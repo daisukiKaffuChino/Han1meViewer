@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +35,7 @@ import io.github.daisukikaffuchino.han1meviewer.logic.state.isFirstPageEmpty
 import io.github.daisukikaffuchino.han1meviewer.logic.state.isFirstPageError
 import io.github.daisukikaffuchino.han1meviewer.logic.state.isFirstPageLoading
 import io.github.daisukikaffuchino.han1meviewer.ui.component.IconButton
+import io.github.daisukikaffuchino.han1meviewer.ui.component.HanimeDropdownMenu
 import io.github.daisukikaffuchino.han1meviewer.ui.component.PageContent
 import io.github.daisukikaffuchino.han1meviewer.ui.component.appbar.HanimeScaffold
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.ComponentPreview
@@ -82,7 +82,7 @@ fun GetchuPreviewScreen(
                             )
                         }
                     }
-                    DropdownMenu(
+                    HanimeDropdownMenu(
                         expanded = monthMenuExpanded,
                         onDismissRequest = { monthMenuExpanded = false },
                         modifier = Modifier.heightIn(max = 360.dp),

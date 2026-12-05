@@ -45,6 +45,7 @@ interface HanimeMyListService {
         @Path("userid") userId: String,
     ): Response<ResponseBody>
 
+    // 2026-11 网站改版：email 输入框已 disabled（浏览器不会提交该字段），故不再上传 email
     @FormUrlEncoded
     @POST("user/{userid}")
     suspend fun updateUserAccountProfile(
@@ -53,7 +54,6 @@ interface HanimeMyListService {
         @Field("_method") method: String = "patch",
         @Field("type") type: String = "profile",
         @Field("name") name: String,
-        @Field("email") email: String,
         @Header("X-CSRF-TOKEN") csrfToken_1: String? = csrfToken,
     ): Response<ResponseBody>
 

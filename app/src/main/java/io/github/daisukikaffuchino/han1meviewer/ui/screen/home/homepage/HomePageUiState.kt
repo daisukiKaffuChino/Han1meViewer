@@ -9,6 +9,7 @@ import io.github.daisukikaffuchino.han1meviewer.logic.model.Announcement
 
 sealed interface HomeUiEvent {
     data object OpenDrawer : HomeUiEvent
+    data object BackPressed : HomeUiEvent
     data object NavigateToPreview : HomeUiEvent
     data class OpenSearchPage(val query: String = "") : HomeUiEvent
     data class NavigateToSearchAdvanced(val params: Map<String, String>) : HomeUiEvent

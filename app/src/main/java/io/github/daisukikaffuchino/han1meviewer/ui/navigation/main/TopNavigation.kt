@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
@@ -37,12 +38,13 @@ private const val PageTransitionOffsetFactor = 0.10f
 fun TopNavigation(
     activity: MainActivity,
     backStack: TopLevelBackStack<HanimeScreen>,
-    isDrawerOpen: Boolean,
     showHomeNavigationIcon: Boolean,
     homeContentStartPadding: Dp,
     onOpenDrawer: () -> Unit,
+    onTryCloseDrawer: () -> Boolean,
 ) {
     var pendingAvatarCropResult by remember { mutableStateOf<String?>(null) }
+    val currentOnTryCloseDrawer by rememberUpdatedState(onTryCloseDrawer)
 
     val onBack: () -> Unit = { backStack.removeLast() }
     val onNavigateToVideo: (String) -> Unit = { code -> backStack.add(VideoRoute(code)) }
@@ -98,10 +100,10 @@ fun TopNavigation(
                 registerMainEntries(
                     activity = activity,
                     backStack = backStack,
-                    isDrawerOpen = isDrawerOpen,
                     showHomeNavigationIcon = showHomeNavigationIcon,
                     homeContentStartPadding = homeContentStartPadding,
                     onOpenDrawer = onOpenDrawer,
+                    onTryCloseDrawer = { currentOnTryCloseDrawer() },
                     onBack = onBack,
                     onNavigateToVideo = onNavigateToVideo,
                     onNavigateToLocalVideo = onNavigateToLocalVideo,
@@ -136,10 +138,10 @@ fun TopNavigation(
 private fun EntryProviderScope<HanimeScreen>.registerMainEntries(
     activity: MainActivity,
     backStack: TopLevelBackStack<HanimeScreen>,
-    isDrawerOpen: Boolean,
     showHomeNavigationIcon: Boolean,
     homeContentStartPadding: Dp,
     onOpenDrawer: () -> Unit,
+    onTryCloseDrawer: () -> Boolean,
     onBack: () -> Unit,
     onNavigateToVideo: (String) -> Unit,
     onNavigateToLocalVideo: (String, String?) -> Unit,
@@ -152,9 +154,9 @@ private fun EntryProviderScope<HanimeScreen>.registerMainEntries(
         ) {
             HomeRouteScreen(
                 activity = activity,
-                isDrawerOpen = isDrawerOpen,
                 showNavigationIcon = showHomeNavigationIcon,
                 onOpenDrawer = onOpenDrawer,
+                onTryCloseDrawer = onTryCloseDrawer,
                 onNavigateToPreview = { backStack.add(PreviewRoute) },
                 onNavigateToSearch = { query -> backStack.add(SearchRoute(query = query)) },
                 onNavigateToSearchAdvanced = { params ->

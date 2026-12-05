@@ -4,9 +4,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
+import io.github.daisukikaffuchino.han1meviewer.ui.component.HanimeModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -128,7 +128,7 @@ fun PreviewCommentRouteScreen(
     }
 
     childCommentId?.let { currentCommentId ->
-        ModalBottomSheet(
+        HanimeModalBottomSheet(
             onDismissRequest = {
                 childCommentId = null
                 viewModel.setChildCommentId(route.dateCode, null)

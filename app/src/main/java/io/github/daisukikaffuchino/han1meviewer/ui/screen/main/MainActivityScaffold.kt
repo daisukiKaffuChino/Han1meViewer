@@ -1,6 +1,5 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.screen.main
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -35,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,7 +48,6 @@ import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.MainDrawerDes
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.ComponentPreview
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.HanimeDefaults
 import io.github.daisukikaffuchino.utils.VibrationUtil
-import kotlinx.coroutines.launch
 
 @Composable
 fun MainActivityScaffold(
@@ -71,9 +68,8 @@ fun MainActivityScaffold(
     onDrawerItemSelected: (MainDrawerDestination) -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     val drawerFraction by animateFloatAsState(
-        targetValue = if (drawerState.currentValue == DrawerValue.Open || drawerState.targetValue == DrawerValue.Open) 1f else 0f,
+        targetValue = if (drawerState.targetValue == DrawerValue.Open) 1f else 0f,
         label = "drawer_fraction",
     )
     val currentContent by rememberUpdatedState(content)
@@ -131,6 +127,7 @@ fun MainActivityScaffold(
             drawerState = drawerState,
             drawerContent = {
                 ModalDrawerSheet(
+                    drawerState = drawerState,
                     drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     windowInsets = WindowInsets(0, 0, 0, 0),
                     content = drawerContent,
@@ -138,13 +135,6 @@ fun MainActivityScaffold(
             },
         ) {
             MainDrawerBody(drawerFraction = drawerFraction, content = movableContent)
-
-            BackHandler(
-                enabled = drawerState.currentValue == DrawerValue.Open ||
-                    drawerState.targetValue == DrawerValue.Open,
-            ) {
-                scope.launch { drawerState.close() }
-            }
         }
     }
 }

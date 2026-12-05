@@ -25,8 +25,8 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import io.github.daisukikaffuchino.han1meviewer.ui.component.HanimeModalBottomSheet
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -160,7 +160,7 @@ fun CommentScreen(
     }
 
     if (showSortSheet) {
-        ModalBottomSheet(onDismissRequest = { showSortSheet = false }) {
+        HanimeModalBottomSheet(onDismissRequest = { showSortSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

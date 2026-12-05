@@ -10,6 +10,8 @@ data class UserAccount(
     val joinedLabel: String?,
     val subscriberCount: Int,
     val videoCount: Int,
+    // 2026-11 网站改版后 email 输入框为 disabled 只读，默认 true 兼容旧版
+    val emailEditable: Boolean = true,
 )
 
 enum class UserAccountAction {

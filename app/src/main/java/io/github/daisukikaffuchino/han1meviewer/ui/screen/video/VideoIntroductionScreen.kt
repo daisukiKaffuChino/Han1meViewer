@@ -48,8 +48,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import io.github.daisukikaffuchino.han1meviewer.ui.component.HanimeModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import io.github.daisukikaffuchino.han1meviewer.ui.component.HapticTextButton as TextButton
@@ -731,7 +731,7 @@ private fun PlaylistBottomSheet(
         playlist.video.indexOfFirst { it.isPlaying }.coerceAtLeast(0)
     }
 
-    ModalBottomSheet(
+    HanimeModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = HanimeDefaults.Colors.pageSurface,
     ) {

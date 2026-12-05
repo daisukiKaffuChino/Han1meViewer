@@ -1,9 +1,9 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.screen.video
 
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
+import io.github.daisukikaffuchino.han1meviewer.ui.component.HanimeModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -174,7 +174,7 @@ fun RenderVideoCommentContent(
         }
 
         childCommentId?.let { currentCommentId ->
-            ModalBottomSheet(
+            HanimeModalBottomSheet(
                 onDismissRequest = {
                     childCommentId = null
                     viewModel.setChildCommentId(videoCode, null)

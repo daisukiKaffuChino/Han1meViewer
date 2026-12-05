@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -34,15 +35,16 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun HomeRouteScreen(
     activity: MainActivity,
-    isDrawerOpen: Boolean,
     showNavigationIcon: Boolean,
     onOpenDrawer: () -> Unit,
+    onTryCloseDrawer: () -> Boolean,
     onNavigateToPreview: () -> Unit,
     onNavigateToSearch: (String?) -> Unit,
     onNavigateToSearchAdvanced: (Map<String, String>) -> Unit,
     onNavigateToVideo: (String) -> Unit,
 ) {
     val viewModel = activity.viewModel
+    val currentOnTryCloseDrawer by rememberUpdatedState(onTryCloseDrawer)
     val checkInEnabled by SettingsRepository.checkInEnabledFlow.collectAsStateWithLifecycle()
     val checkInViewModel: CheckInCalendarViewModel? = if (checkInEnabled) composeViewModel() else null
     val copyTextToClipboard = rememberCopyTextToClipboard()
@@ -60,11 +62,15 @@ fun HomeRouteScreen(
     ) {
         HomePageScreen(
             viewModel = viewModel,
-            isDrawerOpen = isDrawerOpen,
             showNavigationIcon = showNavigationIcon,
             onEvent = { event ->
                 when (event) {
                     is HomeUiEvent.OpenDrawer -> onOpenDrawer()
+                    is HomeUiEvent.BackPressed -> {
+                        if (!currentOnTryCloseDrawer()) {
+                            showExitDialog = true
+                        }
+                    }
                     is HomeUiEvent.NavigateToPreview -> onNavigateToPreview()
                     is HomeUiEvent.OpenSearchPage -> onNavigateToSearch(event.query)
                     is HomeUiEvent.NavigateToSearchAdvanced -> onNavigateToSearchAdvanced(event.params)

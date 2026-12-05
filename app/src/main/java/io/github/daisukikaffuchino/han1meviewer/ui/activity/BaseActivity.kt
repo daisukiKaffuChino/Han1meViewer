@@ -3,8 +3,6 @@ package io.github.daisukikaffuchino.han1meviewer.ui.activity
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.RequiresApi
@@ -18,10 +16,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventInput
 import io.github.daisukikaffuchino.han1meviewer.BuildConfig
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
+import io.github.daisukikaffuchino.han1meviewer.ui.component.WindowPredictiveBackBlocker
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.HanimeTheme
 import io.github.daisukikaffuchino.utils.SonnerToast
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -39,7 +36,7 @@ abstract class BaseActivity : AppCompatActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            PredictiveBackController(this).attach()
+            attachPredictiveBackController()
         }
         onActivityCreated(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
@@ -77,92 +74,43 @@ abstract class BaseActivity : AppCompatActivity() {
             }
         }
     }
-}
 
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private class PredictiveBackController(
-    private val activity: BaseActivity,
-) {
-    private var callbackRegistered = false
-    private var overlayInputAdded = false
-
-    private val callback = OnBackInvokedCallback {
-        activity.onBackPressedDispatcher.onBackPressed()
-    }
-
-    private val overlayInput = object : NavigationEventInput() {
-        override fun onHasEnabledHandlersChanged(hasEnabledHandlers: Boolean) {
-            if (hasEnabledHandlers && callbackRegistered) {
-                registerOnTop()
-            }
-        }
-    }
-
-    fun attach() {
-        val dispatcher = activity.navigationEventDispatcher
-        activity.lifecycle.addObserver(
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun attachPredictiveBackController() {
+        // 先触发 navigationEventDispatcher / onBackPressedDispatcher 初始化，
+        // 确保 ComponentActivity 的 ON_CREATE 观察者先注册 OnBackInvokedDefaultInput，
+        // 再由下方观察者紧随其后挂载 WindowPredictiveBackBlocker。
+        val blocker = WindowPredictiveBackBlocker(
+            onBackInvokedDispatcher = { onBackInvokedDispatcher },
+            navigationEventDispatcher = navigationEventDispatcher,
+            onBackPressedDispatcher = onBackPressedDispatcher,
+            isHostAlive = { !isDestroyed },
+        )
+        lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
                 when (event) {
                     Lifecycle.Event.ON_CREATE -> {
-                        if (!overlayInputAdded) {
-                            dispatcher.addInput(
-                                overlayInput,
-                                NavigationEventDispatcher.PRIORITY_OVERLAY,
-                            )
-                            overlayInputAdded = true
-                        }
-                        setDisabled(SettingsRepository.disablePredictiveBack)
+                        blocker.attachInputs()
+                        blocker.setDisabled(SettingsRepository.disablePredictiveBack)
                     }
 
                     Lifecycle.Event.ON_DESTROY -> {
-                        detach(dispatcher)
+                        blocker.detach()
                     }
 
                     else -> Unit
                 }
             }
         )
-        activity.lifecycleScope.launch {
+        lifecycleScope.launch {
             SettingsRepository.settings
                 .map { it.disablePredictiveBack }
                 .distinctUntilChanged()
                 .collect { disabled ->
-                    setDisabled(disabled)
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.CREATED)) {
+                        blocker.setDisabled(disabled)
+                    }
                 }
-        }
-    }
-
-    private fun setDisabled(disabled: Boolean) {
-        if (disabled) {
-            registerOnTop()
-        } else if (callbackRegistered) {
-            activity.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callback)
-            callbackRegistered = false
-        }
-    }
-
-    private fun registerOnTop() {
-        if (activity.isDestroyed) return
-        val invoker = activity.onBackInvokedDispatcher
-        if (callbackRegistered) {
-            invoker.unregisterOnBackInvokedCallback(callback)
-        }
-        invoker.registerOnBackInvokedCallback(
-            OnBackInvokedDispatcher.PRIORITY_OVERLAY,
-            callback,
-        )
-        callbackRegistered = true
-    }
-
-    private fun detach(dispatcher: NavigationEventDispatcher) {
-        setDisabled(false)
-        if (overlayInputAdded) {
-            try {
-                dispatcher.removeInput(overlayInput)
-            } catch (_: IllegalStateException) {
-                // Dispatcher already disposed.
-            }
-            overlayInputAdded = false
         }
     }
 }

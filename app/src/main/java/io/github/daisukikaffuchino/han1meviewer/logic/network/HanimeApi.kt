@@ -73,12 +73,10 @@ internal object HanimeApi {
         userId: String,
         csrfToken: String?,
         name: String,
-        email: String,
     ): Response<ResponseBody> = HanimeNetwork.myListService.updateUserAccountProfile(
         userId = userId,
         csrfToken = csrfToken,
         name = name,
-        email = email,
     )
 
     suspend fun updateUserAccountPassword(
