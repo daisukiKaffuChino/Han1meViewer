@@ -13,12 +13,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventInput
-import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.findViewTreeNavigationEventDispatcherOwner
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 
 /**
@@ -175,7 +176,7 @@ internal class WindowPredictiveBackBlocker(
 @Composable
 internal fun DialogPredictiveBackEffect() {
     if (LocalInspectionMode.current || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-    val dialog = LocalNavigationEventDispatcherOwner.current as? ComponentDialog ?: return
+    val dialog = LocalView.current.findViewTreeNavigationEventDispatcherOwner() as? ComponentDialog ?: return
     val settings by SettingsRepository.settings.collectAsStateWithLifecycle()
     val disablePredictiveBack = settings.disablePredictiveBack
     val currentDisabled by rememberUpdatedState(disablePredictiveBack)

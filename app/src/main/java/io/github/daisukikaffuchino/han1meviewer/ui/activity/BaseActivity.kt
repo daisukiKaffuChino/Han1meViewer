@@ -3,6 +3,7 @@ package io.github.daisukikaffuchino.han1meviewer.ui.activity
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import android.window.OnBackInvokedDispatcher
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.RequiresApi
@@ -19,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import io.github.daisukikaffuchino.han1meviewer.BuildConfig
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import io.github.daisukikaffuchino.han1meviewer.ui.component.WindowPredictiveBackBlocker
+import io.github.daisukikaffuchino.han1meviewer.ui.navigation.SanitizingOnBackInvokedDispatcher
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.HanimeTheme
 import io.github.daisukikaffuchino.utils.SonnerToast
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -26,6 +28,19 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 abstract class BaseActivity : AppCompatActivity() {
+
+    private val sanitizingBackInvokedDispatcher by lazy {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            SanitizingOnBackInvokedDispatcher { super.getOnBackInvokedDispatcher() }
+        } else {
+            null
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    override fun getOnBackInvokedDispatcher(): OnBackInvokedDispatcher {
+        return sanitizingBackInvokedDispatcher ?: super.getOnBackInvokedDispatcher()
+    }
 
     protected open fun beforeSuperOnCreate(savedInstanceState: Bundle?) = Unit
 

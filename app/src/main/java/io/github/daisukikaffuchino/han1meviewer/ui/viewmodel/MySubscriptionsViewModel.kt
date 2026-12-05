@@ -73,7 +73,11 @@ class MySubscriptionsViewModel : ViewModel() {
                         }
                         if (info.subscriptionsVideos.isNotEmpty()) {
                             _loadedPage.value = currentPage
-                            cachedVideos.addAll(info.subscriptionsVideos)
+                            val seenVideoCodes = cachedVideos.mapTo(HashSet()) { it.videoCode }
+                            val newVideos = info.subscriptionsVideos.filter { incoming ->
+                                seenVideoCodes.add(incoming.videoCode)
+                            }
+                            cachedVideos.addAll(newVideos)
                             currentPage++
                             LogUtil.i("getMySubscriptions","currentPage:$currentPage")
                         } else {

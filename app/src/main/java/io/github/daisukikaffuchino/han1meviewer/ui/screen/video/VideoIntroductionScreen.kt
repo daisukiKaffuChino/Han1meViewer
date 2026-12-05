@@ -727,8 +727,11 @@ private fun PlaylistBottomSheet(
     onOpenVideo: (HanimeInfo) -> Unit,
 ) {
     val view = LocalView.current
-    val playingIndex = remember(playlist) {
-        playlist.video.indexOfFirst { it.isPlaying }.coerceAtLeast(0)
+    val uniquePlaylistVideos = remember(playlist) {
+        playlist.video.distinctBy(HanimeInfo::videoCode)
+    }
+    val playingIndex = remember(uniquePlaylistVideos) {
+        uniquePlaylistVideos.indexOfFirst { it.isPlaying }.coerceAtLeast(0)
     }
 
     HanimeModalBottomSheet(
@@ -758,7 +761,7 @@ private fun PlaylistBottomSheet(
                     }
                 }
                 Text(
-                    text = stringResource(R.string.blank_brackets, playlist.video.size),
+                    text = stringResource(R.string.blank_brackets, uniquePlaylistVideos.size),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -766,7 +769,7 @@ private fun PlaylistBottomSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            val listState = remember(playlist, playingIndex) {
+            val listState = remember(uniquePlaylistVideos, playingIndex) {
                 LazyListState(firstVisibleItemIndex = playingIndex)
             }
             LaunchedEffect(playingIndex) {
@@ -779,7 +782,7 @@ private fun PlaylistBottomSheet(
                 contentPadding = PaddingValues(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(playlist.video, key = { it.videoCode }) { item ->
+                items(uniquePlaylistVideos, key = { it.videoCode }) { item ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1368,7 +1371,8 @@ internal fun RelatedVideosSection(
     onOpenVideo: (HanimeInfo) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isNormal = videos.firstOrNull()?.itemType == HanimeInfo.NORMAL
+    val uniqueVideos = remember(videos) { videos.distinctBy(HanimeInfo::videoCode) }
+    val isNormal = uniqueVideos.firstOrNull()?.itemType == HanimeInfo.NORMAL
     val minCardWidth = if (isNormal) VideoNormalCardMinWidth else VideoSimplifiedCardMinWidth
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = minCardWidth),
@@ -1384,7 +1388,7 @@ internal fun RelatedVideosSection(
             SectionHeader(title = stringResource(R.string.related_video))
         }
         items(
-            items = videos,
+            items = uniqueVideos,
             key = { it.videoCode },
             contentType = { "related_video" },
         ) { item ->
