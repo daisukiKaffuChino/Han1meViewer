@@ -265,7 +265,13 @@ class HanimeDownloadWorker(
                     response.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0 }
                         ?: response.contentLengthFromContentRange()
                 } else {
-                    response.contentLengthFromContentRange()
+                    // 服务器忽略 Range 请求头时会返回 200，此时 Content-Length 即完整大小；
+                    // 206 时 Content-Length 只有分片大小（恒为 1），必须解析 Content-Range。
+                    if (response.code == 200) {
+                        response.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0 }
+                    } else {
+                        response.contentLengthFromContentRange()
+                    }
                 }
             }
         } catch (e: CancellationException) {
@@ -397,9 +403,32 @@ class HanimeDownloadWorker(
                     if (requestNeedRange) requestBuilder.header("Range", "bytes=$downloadedLength-")
                     val request = requestBuilder.build()
                     response = ServiceCreator.downloadClient.newCall(request).await()
-                    val canWrite = (requestNeedRange && response.code == 206) || (!requestNeedRange && response.isSuccessful)
+
+                    // 服务器不支持断点续传时会忽略 Range 请求头，直接返回 200 和完整内容，
+                    // 此时应放弃断点从头写入，而不是判定失败导致后续重试一直失败。
+                    if (requestNeedRange && response.code == 200) {
+                        LogUtil.i(TAG, "download: server ignored Range header (200), restart from beginning")
+                        downloadedLength = 0
+                        raf?.seek(0L)
+                        safChannel?.position(0L)
+                    } else if (requestNeedRange && response.code == 416) {
+                        // 断点不可满足（例如远端文件变化），放弃断点并重发不带 Range 的请求。
+                        LogUtil.i(TAG, "download: 416 Range Not Satisfiable, restart from beginning")
+                        downloadedLength = 0
+                        raf?.seek(0L)
+                        safChannel?.position(0L)
+                        response.closeQuietly()
+                        response = null
+                        continue
+                    }
+
+                    val canWrite = if (requestNeedRange) {
+                        response.code == 206 || response.code == 200
+                    } else {
+                        response.isSuccessful
+                    }
                     if (!canWrite) {
-                        val reason = response.toDownloadErrorMessage(requestNeedRange)
+                        val reason = response.toDownloadErrorMessage()
                         showFailureNotification(reason)
                         showToast {
                             SonnerToast.error(context.getString(R.string.download_task_failed_s_reason_s, hanimeName, reason))
@@ -560,13 +589,11 @@ class HanimeDownloadWorker(
         }
     }
 
-    private fun Response.toDownloadErrorMessage(requestNeedRange: Boolean): String {
+    private fun Response.toDownloadErrorMessage(): String {
         return when {
-            requestNeedRange && code == 416 -> {
-                context.getString(R.string.download_error_range_not_supported)
-            }
-            requestNeedRange -> context.getString(R.string.download_error_range_not_supported)
             code in 500..599 -> context.getString(R.string.download_error_network)
+            code == 401 || code == 403 || code == 404 ->
+                context.getString(R.string.download_error_link_invalid)
             else -> message.takeIf { it.isNotBlank() } ?: context.getString(R.string.unknown_download_error)
         }
     }

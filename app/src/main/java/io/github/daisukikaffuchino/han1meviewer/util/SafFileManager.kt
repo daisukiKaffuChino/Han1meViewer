@@ -51,8 +51,26 @@ import java.io.OutputStream
 object SafFileManager {
 
     const val KEY_TREE_URI = "saf_download_path"
+    private const val TAG = "SafFileManager"
+    private const val NO_MEDIA_NAME = ".nomedia"
+    private const val NO_MEDIA_MIME = "application/octet-stream"
     private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "avi", "flv", "mov", "webm")
     private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
+
+    /**
+     * 匹配 DocumentsProvider 对重名 .nomedia 自动改名产生的副本，
+     * 如 " (1).nomedia"、"(2).nomedia"、".nomedia (3)"。
+     */
+    private val noMediaDupRegex = Regex("""^\s*\(\d+\)\.nomedia$|^\.nomedia\s*\(\d+\)$""")
+
+    /**
+     * 串行化 SAF 目录创建与 .nomedia 检查/创建，避免并发下载竞态产生重名副本。
+     */
+    private val safFolderLock = Any()
+
+    internal fun isDuplicateNoMediaName(name: String): Boolean {
+        return name != NO_MEDIA_NAME && noMediaDupRegex.matches(name)
+    }
 
     private fun isSafReady(): Boolean = !SettingsRepository.safDownloadPath.isNullOrBlank()
     fun buildOpenDirectoryIntent(): Intent {
@@ -91,7 +109,9 @@ object SafFileManager {
      *
      * 1. 检查SAF是否已初始化（已授权URI）
      * 2. 从Preferences获取保存的URI并验证有效性
-     * 3. 确保目录存在.nomedia文件
+     *
+     * 注意：不在用户选择的根目录创建 .nomedia，避免隐藏无关媒体文件；
+     * .nomedia 由 [getDownloadVideoFolderSaf] 创建在应用自己的下载目录中。
      *
      * @return 有效的下载目录DocumentFile对象，若未准备就绪或URI无效则返回null
      */
@@ -100,7 +120,6 @@ object SafFileManager {
         val uri = runCatching { SettingsRepository.safDownloadPath?.toUri() }.getOrNull() ?: return null
         val tree = DocumentFile.fromTreeUri(context, uri) ?: return null
         if (!tree.isDirectory) return null
-        tree.ensureNoMedia()
         return tree
     }
 
@@ -108,17 +127,20 @@ object SafFileManager {
      * 获取指定视频代码对应的下载目录（自动创建嵌套目录结构）
      *
      * 目录结构：/SAF根目录/[HANIME_DOWNLOAD_FOLDER]/[videoCode]/
-     * 会自动创建.nomedia文件
+     * 会在应用自己的 [HANIME_DOWNLOAD_FOLDER] 目录及视频目录中创建 .nomedia 防止媒体扫描
      *
      * @param videoCode 视频唯一标识码
      * @return 视频存储目录DocumentFile对象，若根目录无效或创建失败则返回null
      */
     fun getDownloadVideoFolderSaf(context: Context, videoCode: String): DocumentFile? {
-        val root = getAppDownloadFolderSaf(context) ?: return null
-        val hanime = root.ensureChildDir(HANIME_DOWNLOAD_FOLDER) ?: return null
-        val videoDir = hanime.ensureChildDir(videoCode) ?: return null
-        videoDir.ensureNoMedia()
-        return videoDir
+        synchronized(safFolderLock) {
+            val root = getAppDownloadFolderSaf(context) ?: return null
+            val hanime = root.ensureChildDir(HANIME_DOWNLOAD_FOLDER) ?: return null
+            hanime.ensureNoMedia()
+            val videoDir = hanime.ensureChildDir(videoCode) ?: return null
+            videoDir.ensureNoMedia()
+            return videoDir
+        }
     }
 
     /**
@@ -181,11 +203,28 @@ object SafFileManager {
     }
 
     /**
-     * 确保当前目录下存在.nomedia文件（不存在则创建）
+     * 确保当前目录下存在 .nomedia 文件（不存在则创建），并清理历史遗留的重名副本。
      */
     private fun DocumentFile.ensureNoMedia() {
-        if (findFile(".nomedia") == null) {
-            createFile("application/octet-stream", ".nomedia")
+        synchronized(safFolderLock) {
+            try {
+                val children = listFiles()
+                children.forEach { child ->
+                    val name = child.name ?: return@forEach
+                    if (child.isFile && isDuplicateNoMediaName(name)) {
+                        child.delete()
+                    }
+                }
+                if (children.none { it.name == NO_MEDIA_NAME }) {
+                    val created = createFile(NO_MEDIA_MIME, NO_MEDIA_NAME)
+                    if (created != null && created.name != NO_MEDIA_NAME) {
+                        // 被 DocumentsProvider 改名说明目录中其实已有 .nomedia（被列表隐藏），删掉多余副本
+                        created.delete()
+                    }
+                }
+            } catch (e: Exception) {
+                LogUtil.w(TAG, "⚠️ ensureNoMedia 失败: ${e.message}")
+            }
         }
     }
 
@@ -204,21 +243,16 @@ object SafFileManager {
         fileName: String
     ): Uri? {
         if (!isSafReady()) return null
-        val treeUri = SettingsRepository.safDownloadPath?.toUri() ?: return null
-        val docTree = DocumentFile.fromTreeUri(context, treeUri) ?: return null
-        val rootDir = docTree.findFile(HANIME_DOWNLOAD_FOLDER)
-            ?: docTree.createDirectory(HANIME_DOWNLOAD_FOLDER)
-            ?: return null
-        val videoDir = rootDir.findFile(videoCode)
-            ?: rootDir.createDirectory(videoCode)
-            ?: return null
-        val ext = fileName.substringAfterLast('.', "")
-        val mimeType = mimeForExt(ext)
-        val target = videoDir.findFile(fileName)
-            ?: videoDir.createFile(mimeType, fileName)
-            ?: return null
+        return synchronized(safFolderLock) {
+            val videoDir = getDownloadVideoFolderSaf(context, videoCode) ?: return@synchronized null
+            val ext = fileName.substringAfterLast('.', "")
+            val mimeType = mimeForExt(ext)
+            val target = videoDir.findFile(fileName)
+                ?: videoDir.createFile(mimeType, fileName)
+                ?: return@synchronized null
 
-        return target.uri
+            target.uri
+        }
     }
 
     /**
@@ -278,8 +312,9 @@ object SafFileManager {
             return@launch
         }
 
-        val hanimeDownloadDoc = rootDocFile.findFile(HANIME_DOWNLOAD_FOLDER)
-            ?: rootDocFile.createDirectory(HANIME_DOWNLOAD_FOLDER)
+        val hanimeDownloadDoc = synchronized(safFolderLock) {
+            rootDocFile.ensureChildDir(HANIME_DOWNLOAD_FOLDER)
+        }
 
         if (hanimeDownloadDoc == null) {
             withContext(Dispatchers.Main) {
@@ -288,6 +323,7 @@ object SafFileManager {
             LogUtil.e("Migrate", "创建/获取 HANIME_DOWNLOAD_FOLDER 失败")
             return@launch
         }
+        hanimeDownloadDoc.ensureNoMedia()
 
         val folders = hanimeDownloadFolder.listFiles { it.isDirectory } ?: arrayOf()
         val total = folders.size
