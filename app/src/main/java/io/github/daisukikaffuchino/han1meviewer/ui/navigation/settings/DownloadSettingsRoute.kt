@@ -164,27 +164,27 @@ fun DownloadSettingsRouteScreen(embedded: Boolean = false) {
         onConfirm = {
             showImportConfirm = false
             importProgress = ImportProgress()
-            SafFileManager.migratePrivateToSaf(context, dao) { migrated, total ->
-                when (total) {
-                    0 -> {
-                        importProgress = null
-                        SonnerToast.info(context.getString(R.string.no_exportable_files))
+            SafFileManager.migratePrivateToSaf(
+                context = context,
+                dao = dao,
+                onProgress = { processed, total ->
+                    if (total > 0) {
+                        importProgress = ImportProgress(processed, total)
                     }
-
-                    -1 -> {
-                        importProgress = null
-                        SonnerToast.error(context.getString(R.string.permission_error))
+                },
+                onComplete = { migrated, failed, total ->
+                    importProgress = null
+                    when {
+                        total == 0 -> SonnerToast.info(context.getString(R.string.no_exportable_files))
+                        total == -1 -> SonnerToast.error(context.getString(R.string.permission_error))
+                        failed == 0 -> SonnerToast.success(context.getString(R.string.import_complete, migrated))
+                        migrated > 0 -> SonnerToast.warning(
+                            context.getString(R.string.import_partial_complete, migrated, failed)
+                        )
+                        else -> SonnerToast.error(context.getString(R.string.import_failed))
                     }
-
-                    else -> {
-                        importProgress = ImportProgress(migrated, total)
-                        if (migrated == total) {
-                            importProgress = null
-                            SonnerToast.success(context.getString(R.string.import_complete, total))
-                        }
-                    }
-                }
-            }
+                },
+            )
         },
         onDismiss = { showImportConfirm = false },
     )

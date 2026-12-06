@@ -1,6 +1,7 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.navigation.main
 
 import android.content.Intent
+import io.github.daisukikaffuchino.han1meviewer.logic.network.CloudflareVerificationCoordinator
 
 private val loginRequiredDrawerItems = setOf(
     MainDrawerDestination.Subscription,
@@ -9,8 +10,7 @@ private val loginRequiredDrawerItems = setOf(
 const val EXTRA_OPEN_DAILY_CHECK_IN = "openDailyCheckIn"
 const val ACTION_OPEN_CLOUDFLARE_VERIFICATION =
     "io.github.daisukikaffuchino.han1meviewer.action.OPEN_CLOUDFLARE_VERIFICATION"
-const val EXTRA_CLOUDFLARE_URL = "cloudflare_url"
-const val EXTRA_CLOUDFLARE_HOST = "cloudflare_host"
+const val EXTRA_CLOUDFLARE_TOKEN = "cloudflare_token"
 
 fun TopLevelBackStack<HanimeScreen>.navigateDrawerDestination(
     destination: MainDrawerDestination,
@@ -28,13 +28,14 @@ fun TopLevelBackStack<HanimeScreen>.navigateDrawerDestination(
 
 fun TopLevelBackStack<HanimeScreen>.handleMainIntent(intent: Intent) {
     if (intent.action == ACTION_OPEN_CLOUDFLARE_VERIFICATION) {
-        val url = intent.getStringExtra(EXTRA_CLOUDFLARE_URL)
-        val host = intent.getStringExtra(EXTRA_CLOUDFLARE_HOST)
-        intent.removeExtra(EXTRA_CLOUDFLARE_URL)
-        intent.removeExtra(EXTRA_CLOUDFLARE_HOST)
+        val token = intent.getStringExtra(EXTRA_CLOUDFLARE_TOKEN)
+        intent.removeExtra(EXTRA_CLOUDFLARE_TOKEN)
+        intent.removeExtra("cloudflare_url")
+        intent.removeExtra("cloudflare_host")
         intent.action = null
-        if (!url.isNullOrBlank() && !host.isNullOrBlank()) {
-            add(CloudflareRoute(url = url, host = host), launchSingleTop = true)
+        val launch = CloudflareVerificationCoordinator.consumeLaunchRequest(token)
+        if (launch != null) {
+            add(CloudflareRoute(url = launch.url, host = launch.host), launchSingleTop = true)
         }
         return
     }
@@ -67,14 +68,6 @@ fun TopLevelBackStack<HanimeScreen>.handleMainIntent(intent: Intent) {
     intent.getStringExtra("startSearchFromTag")?.let { tag ->
         intent.removeExtra("startSearchFromTag")
         add(SearchRoute(query = tag))
-        return
-    }
-
-    @Suppress("UNCHECKED_CAST", "DEPRECATION")
-    val map = intent.getSerializableExtra("startSearchFromMap") as? HashMap<String, String>
-    if (map != null) {
-        intent.removeExtra("startSearchFromMap")
-        add(SearchRoute(advancedSearchParams = map))
         return
     }
 

@@ -2,6 +2,7 @@ package io.github.daisukikaffuchino.han1meviewer.ui.navigation.main
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -27,6 +28,7 @@ import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.USER_AGENT
 import io.github.daisukikaffuchino.han1meviewer.logic.repository.AuthRepository
 import io.github.daisukikaffuchino.han1meviewer.logic.network.CloudflareVerificationCoordinator
+import io.github.daisukikaffuchino.han1meviewer.logic.network.ech.EchWebBridge
 import io.github.daisukikaffuchino.han1meviewer.logic.network.ech.HyWebViewHelper
 import io.github.daisukikaffuchino.han1meviewer.logic.state.HanimeErrorKind
 import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
@@ -132,6 +134,7 @@ fun LoginRouteScreen(
     DisposableEffect(Unit) {
         onDispose {
             webViewState.value?.run {
+                removeJavascriptInterface(EchWebBridge.NAME)
                 removeAllViews()
                 destroy()
             }
@@ -203,6 +206,7 @@ fun CloudflareRouteScreen(
     DisposableEffect(route.host) {
         onDispose {
             webViewState.value?.run {
+                removeJavascriptInterface(EchWebBridge.NAME)
                 removeAllViews()
                 destroy()
             }
@@ -227,8 +231,12 @@ private fun createLoginWebView(
     CookieManager.getInstance().flush()
     settings.javaScriptEnabled = true
     settings.domStorageEnabled = true
+    settings.allowFileAccess = false
+    settings.allowContentAccess = false
+    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
     settings.userAgentString = USER_AGENT
-    HyWebViewHelper.installWebView(this, onLoginSucceeded)
+    val bridge = HyWebViewHelper.installWebView(this, onLoginSucceeded)
+    bridge.updateCurrentPageUrl(HANIME_LOGIN_URL)
     webViewClient = object : WebViewClient() {
         override fun shouldInterceptRequest(
             view: WebView,
@@ -237,12 +245,19 @@ private fun createLoginWebView(
             HyWebViewHelper.intercept(request)
                 ?: super.shouldInterceptRequest(view, request)
 
+        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+            bridge.updateCurrentPageUrl(url)
+            super.onPageStarted(view, url, favicon)
+        }
+
         override fun onPageCommitVisible(view: WebView, url: String) {
+            bridge.updateCurrentPageUrl(url)
             HyWebViewHelper.injectBridge(view, url)
             super.onPageCommitVisible(view, url)
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            bridge.updateCurrentPageUrl(url)
             HyWebViewHelper.injectBridge(view, url)
             onPageStateChanged(view)
         }
@@ -285,7 +300,9 @@ private fun createCloudflareWebView(
     settings.apply {
         javaScriptEnabled = true
         domStorageEnabled = true
-        mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        allowFileAccess = false
+        allowContentAccess = false
+        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         javaScriptCanOpenWindowsAutomatically = true
         userAgentString = USER_AGENT
     }
@@ -293,7 +310,8 @@ private fun createCloudflareWebView(
         setAcceptCookie(true)
         setAcceptThirdPartyCookies(cloudflareWebView, true)
     }
-    HyWebViewHelper.installWebView(this)
+    val bridge = HyWebViewHelper.installWebView(this)
+    bridge.updateCurrentPageUrl(url)
     webViewClient = object : WebViewClient() {
         override fun shouldInterceptRequest(
             view: WebView,
@@ -302,12 +320,19 @@ private fun createCloudflareWebView(
             HyWebViewHelper.intercept(request)
                 ?: super.shouldInterceptRequest(view, request)
 
+        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+            bridge.updateCurrentPageUrl(url)
+            super.onPageStarted(view, url, favicon)
+        }
+
         override fun onPageCommitVisible(view: WebView, url: String) {
+            bridge.updateCurrentPageUrl(url)
             HyWebViewHelper.injectBridge(view, url)
             super.onPageCommitVisible(view, url)
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            bridge.updateCurrentPageUrl(url)
             HyWebViewHelper.injectBridge(view, url)
             super.onPageFinished(view, url)
         }

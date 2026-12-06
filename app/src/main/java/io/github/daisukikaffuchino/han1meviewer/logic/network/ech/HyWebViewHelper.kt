@@ -17,6 +17,7 @@ import okhttp3.Response
 import java.io.ByteArrayInputStream
 import java.io.FilterInputStream
 import java.io.IOException
+import java.net.Proxy
 import java.net.URI
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -316,6 +317,7 @@ object HyWebViewHelper {
     private val echClient: OkHttpClient by lazy {
         ConscryptEch.install()
         OkHttpClient.Builder()
+            .proxy(Proxy.NO_PROXY)
             .sslSocketFactory(ConscryptEch.socketFactory, ConscryptEch.trustManager)
             .dns(EchDns())
             .cookieJar(CookieJar.NO_COOKIES)

@@ -10,7 +10,9 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
+import java.net.Proxy
 import java.net.URI
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
@@ -22,6 +24,14 @@ class EchWebBridge(
     private val onFormLoginSuccess: ((String) -> Unit)? = null,
 ) {
 
+    @Volatile
+    private var currentPageUrl: String? = null
+
+    /** 由原生 [android.webkit.WebViewClient] 回调维护当前主文档 URL，防止 JS 伪造源站。 */
+    internal fun updateCurrentPageUrl(url: String?) {
+        currentPageUrl = url
+    }
+
     @JavascriptInterface
     fun send(
         id: String,
@@ -31,15 +41,18 @@ class EchWebBridge(
         bodyBase64: String,
         pageUrl: String,
     ) {
-        if (!isProtectedUrl(url)) {
-            resolve(id, errorPayload("Bridge rejected a non-protected URL"))
+        val trustedPageUrl = currentPageUrl
+        val resolvedUrl = resolveProtectedUrl(url, trustedPageUrl)
+        if (resolvedUrl == null || trustedPageUrl == null) {
+            resolve(id, errorPayload("Bridge rejected untrusted origin or URL"))
             return
         }
+        val safePageUrl = pageUrl.takeIf { isProtectedUrl(it) } ?: trustedPageUrl
 
         Thread {
             val payload = runCatching {
                 client.newCall(
-                    buildRequest(method, url, headersJson, bodyBase64, pageUrl),
+                    buildRequest(method, resolvedUrl, headersJson, bodyBase64, safePageUrl),
                 ).execute().use { response ->
                     val body = response.body.bytes()
                     JSONObject()
@@ -60,22 +73,28 @@ class EchWebBridge(
 
     @JavascriptInterface
     fun postForm(url: String, bodyBase64: String, pageUrl: String) {
-        if (!isProtectedUrl(url)) return
+        val trustedPageUrl = currentPageUrl
+        val resolvedUrl = resolveProtectedUrl(url, trustedPageUrl) ?: return
+        val safePageUrl = pageUrl.takeIf { isProtectedUrl(it) } ?: trustedPageUrl ?: return
 
         Thread {
             val result = runCatching {
                 formClient.newCall(
-                    buildRequest("POST", url, "{}", bodyBase64, pageUrl),
+                    buildRequest("POST", resolvedUrl, "{}", bodyBase64, safePageUrl),
                 ).execute().use { response ->
                     val location = response.header("Location")
-                    val target = location?.let { absolutize(it, url) } ?: url
+                    val target = location?.let { absolutize(it, resolvedUrl) } ?: resolvedUrl
                     val successful = !location.isNullOrBlank() &&
-                            !location.lowercase().contains("login")
+                            !location.lowercase(Locale.ROOT).contains("login")
                     target to successful
                 }
             }.getOrNull()
 
-            val target = result?.first ?: pageUrl
+            val rawTarget = result?.first ?: safePageUrl
+            val target = rawTarget.takeIf {
+                it.startsWith("https://", ignoreCase = true) ||
+                    it.startsWith("http://", ignoreCase = true)
+            } ?: safePageUrl
             val successful = result?.second == true
             webView.post {
                 if (successful && onFormLoginSuccess != null) {
@@ -183,12 +202,29 @@ class EchWebBridge(
         private const val TAG = "HY-ECH-BRIDGE"
         private const val FORM_TYPE = "application/x-www-form-urlencoded"
 
-        fun isProtectedUrl(url: String): Boolean = runCatching {
-            val host = URI(url).host?.lowercase() ?: return false
-            HANIME_HOSTNAME.any { domain ->
-                host == domain || host.endsWith(".$domain")
-            }
-        }.getOrDefault(false)
+        fun isProtectedUrl(url: String?): Boolean {
+            if (url.isNullOrBlank()) return false
+            return runCatching {
+                val uri = URI(url)
+                if (!uri.scheme.equals("https", ignoreCase = true)) return false
+                val host = uri.host?.lowercase(Locale.ROOT) ?: return false
+                HANIME_HOSTNAME.any { domain ->
+                    host == domain || host.endsWith(".$domain")
+                }
+            }.getOrDefault(false)
+        }
+
+        /**
+         * 同源与相对路径校验：先确认当前主文档 [trustedPageUrl] 属于受保护 HTTPS 域，
+         * 再基于它解析相对或绝对 [rawUrl]，并确认目标同样属于受保护 HTTPS 域。
+         */
+        fun resolveProtectedUrl(rawUrl: String?, trustedPageUrl: String?): String? {
+            if (rawUrl.isNullOrBlank() || !isProtectedUrl(trustedPageUrl)) return null
+            val resolved = runCatching {
+                URI(trustedPageUrl).resolve(rawUrl.trim()).toString()
+            }.getOrNull() ?: return null
+            return resolved.takeIf { isProtectedUrl(it) }
+        }
 
         private fun originOf(url: String): String? = runCatching {
             val uri = URI(url)
@@ -249,6 +285,7 @@ class EchWebBridge(
             ConscryptEch.install()
             cookieSync(
                 OkHttpClient.Builder()
+                    .proxy(Proxy.NO_PROXY)
                     .sslSocketFactory(ConscryptEch.socketFactory, ConscryptEch.trustManager)
                     .dns(EchDns())
                     .cookieJar(okhttp3.CookieJar.NO_COOKIES)
@@ -264,6 +301,7 @@ class EchWebBridge(
             ConscryptEch.install()
             cookieSync(
                 OkHttpClient.Builder()
+                    .proxy(Proxy.NO_PROXY)
                     .sslSocketFactory(ConscryptEch.socketFactory, ConscryptEch.trustManager)
                     .dns(EchDns())
                     .cookieJar(okhttp3.CookieJar.NO_COOKIES)

@@ -10,6 +10,7 @@ import okhttp3.Request
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.Socket
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -180,6 +181,7 @@ object EchDiagnostics {
         if (resolved.isNotEmpty() && ConscryptEch.ready) {
             try {
                 val diagnosticClient = OkHttpClient.Builder()
+                    .proxy(Proxy.NO_PROXY)
                     .sslSocketFactory(ConscryptEch.socketFactory, ConscryptEch.trustManager)
                     .dns { hostname ->
                         if (normalizeHost(hostname) == host) resolved else EchDoh.resolve(hostname, allowProbeEndpoint = true)

@@ -35,7 +35,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.lang.ref.WeakReference
-import java.net.ProxySelector
 import java.util.concurrent.TimeUnit
 
 /**
@@ -123,7 +122,7 @@ class HanimeApplication : Application(), Application.ActivityLifecycleCallbacks,
         }
         AppLanguageManager.applyStoredLanguage(this)
         registerActivityLifecycleCallbacks(this)
-        ProxySelector.setDefault(HProxySelector())
+        HProxySelector.installAsDefault()
         HProxySelector.rebuildNetwork()
         initNotificationChannel()
         MPVLib.create(applicationContext)

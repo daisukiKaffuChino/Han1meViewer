@@ -21,17 +21,21 @@ internal object EchWebBridgeJs {
     try { window.EchBridge.log(String(message).slice(0, 300)); } catch (ignored) {}
   }
 
-  function hostOf(url) {
-    try { return new URL(url, location.href).hostname.toLowerCase(); }
+  function resolveUrl(url) {
+    try { return new URL(url, location.href).href; }
     catch (ignored) { return ''; }
   }
 
   function isProtected(url) {
-    var host = hostOf(url);
-    for (var i = 0; i < PROTECTED.length; i++) {
-      var domain = PROTECTED[i];
-      if (host === domain || host.endsWith('.' + domain)) return true;
-    }
+    try {
+      var parsed = new URL(url, location.href);
+      if (parsed.protocol !== 'https:') return false;
+      var host = parsed.hostname.toLowerCase();
+      for (var i = 0; i < PROTECTED.length; i++) {
+        var domain = PROTECTED[i];
+        if (host === domain || host.endsWith('.' + domain)) return true;
+      }
+    } catch (ignored) {}
     return false;
   }
 
@@ -158,15 +162,16 @@ internal object EchWebBridgeJs {
     window.fetch = function (input, init) {
       try {
         var url = typeof input === 'string' ? input : (input && input.url);
+        var resolvedUrl = url ? resolveUrl(url) : '';
         var method = String(
           (init && init.method) || (input && input.method) || 'GET'
         ).toUpperCase();
         var headers = headersToObject((init && init.headers) || (input && input.headers));
-        if (url && method !== 'GET' && method !== 'HEAD' && isProtected(url)) {
+        if (resolvedUrl && method !== 'GET' && method !== 'HEAD' && isProtected(resolvedUrl)) {
           var serialized = serializeBody(init ? init.body : null);
           if (serialized) {
             applyContentType(headers, serialized.contentType);
-            return nativeSend(method, url, headers, serialized.data).then(function (result) {
+            return nativeSend(method, resolvedUrl, headers, serialized.data).then(function (result) {
               var body = result.ok ? base64ToBytes(result.bodyB64) : new Uint8Array();
               return new Response(body, {
                 status: result.ok ? result.status : (result.status || 502),
@@ -215,13 +220,14 @@ internal object EchWebBridgeJs {
     OriginalXhr.prototype.send = function (body) {
       var state = this.__echRequest;
       try {
+        var resolvedUrl = state && state.url ? resolveUrl(state.url) : '';
         if (state && state.async && state.method !== 'GET' && state.method !== 'HEAD' &&
-            isProtected(state.url)) {
+            resolvedUrl && isProtected(resolvedUrl)) {
           var serialized = serializeBody(body);
           if (serialized) {
             applyContentType(state.headers, serialized.contentType);
             var xhr = this;
-            nativeSend(state.method, state.url, state.headers, serialized.data)
+            nativeSend(state.method, resolvedUrl, state.headers, serialized.data)
               .then(function (result) { fakeXhrResponse(xhr, result, state); });
             return;
           }
@@ -292,8 +298,11 @@ internal object EchWebBridgeJs {
     try {
       var form = event.target;
       if (!form || form.tagName !== 'FORM') return;
-      var action = form.action || location.href;
-      if (!isProtected(action) || !form.querySelector('input[type=password]')) return;
+      var rawAction = typeof form.action === 'string' && form.action
+        ? form.action
+        : (form.getAttribute('action') || location.href);
+      var action = resolveUrl(rawAction);
+      if (!action || !isProtected(action) || !form.querySelector('input[type=password]')) return;
       if (form.querySelector('input[type=file]')) return;
       var encoding = String(form.getAttribute('enctype') || '').toLowerCase();
       if (encoding.indexOf('multipart') >= 0) return;

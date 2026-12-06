@@ -527,6 +527,8 @@
     <string name="no_exportable_files">私有路径内无可导出文件</string>
     <string name="importing">正在导出…</string>
     <string name="import_complete">导出完成，共计%d个</string>
+    <string name="import_partial_complete">导出结束：成功 %1$d 个，失败 %2$d 个（失败项原文件已保留）</string>
+    <string name="import_failed">导出失败，私有目录中的原文件已保留</string>
     <string name="specify_path_first">请先指定一个路径</string>
     <string name="path_permission_message">目前使用应用内部存储目录或自定义路径为空或权限丢失</string>
     <string name="pref_export_downloads_title">导出下载项</string>

@@ -514,6 +514,8 @@
     <string name="no_exportable_files">私有路徑內沒有可匯出的檔案</string>
     <string name="importing">正在匯出…</string>
     <string name="import_complete">匯出完成，共計%d個</string>
+    <string name="import_partial_complete">匯出結束：成功 %1$d 個，失敗 %2$d 個（失敗項原檔案已保留）</string>
+    <string name="import_failed">匯出失敗，私有目錄中的原檔案已保留</string>
     <string name="specify_path_first">請先指定一個路徑</string>
     <string name="path_permission_message">目前使用應用程式內部儲存目錄，或自訂路徑為空或權限遺失</string>
     <string name="pref_export_downloads_title">匯出下載項目</string>

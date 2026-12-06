@@ -18,14 +18,9 @@ import java.net.URI
  * @author Yenaly Liew
  * @time 2023/10/07 007 17:32
  */
-class HProxySelector : ProxySelector() {
-
-    private var delegation: ProxySelector? = null
-    private val alternative: ProxySelector = getDefault() ?: NullProxySelector
-
-    init {
-        updateProxy()
-    }
+class HProxySelector(
+    private val systemFallback: ProxySelector? = null,
+) : ProxySelector() {
 
     companion object {
         const val TYPE_DIRECT = 0
@@ -35,6 +30,29 @@ class HProxySelector : ProxySelector() {
 
         private val ipv4Regex =
             Regex("^(([01]?\\d\\d?|2[0-4]\\d|25[0-5])\\.){3}([01]?\\d\\d?|2[0-4]\\d|25[0-5])$")
+
+        /**
+         * 安装全局 [HProxySelector] 之前捕获的系统原始 [ProxySelector]。
+         * 仅在初始非 [HProxySelector] 实例时记录，避免递归捕获自身导致死循环或系统代理失效。
+         */
+        @Volatile
+        private var systemDefault: ProxySelector = captureSystemDefault()
+
+        private fun captureSystemDefault(): ProxySelector {
+            val current = getDefault()
+            return if (current != null && current !is HProxySelector) current else NullProxySelector
+        }
+
+        /**
+         * 安装为 JVM 默认 [ProxySelector]，安装前先固化原始系统选择器。
+         */
+        fun installAsDefault() {
+            val current = getDefault()
+            if (current != null && current !is HProxySelector) {
+                systemDefault = current
+            }
+            setDefault(HProxySelector())
+        }
 
         fun validateIp(ip: String): Boolean {
             return ipv4Regex.matches(ip)
@@ -63,36 +81,46 @@ class HProxySelector : ProxySelector() {
         }
     }
 
-    private fun updateProxy() {
-        delegation = when (SettingsRepository.proxyType) {
-            TYPE_DIRECT -> NullProxySelector
-            TYPE_SYSTEM -> alternative
-            TYPE_HTTP, TYPE_SOCKS -> null
-            else -> NullProxySelector
+    private fun resolveSystemSelector(): ProxySelector {
+        if (systemFallback != null) return systemFallback
+        val currentDefault = getDefault()
+        if (currentDefault != null && currentDefault !is HProxySelector) {
+            return currentDefault
         }
+        return systemDefault
     }
 
     override fun select(uri: URI?): MutableList<Proxy> {
-        val type = SettingsRepository.proxyType
-        if (type == TYPE_HTTP || type == TYPE_SOCKS) {
-            val ip = SettingsRepository.proxyIp
-            val port = SettingsRepository.proxyPort
-            if (ip.isNotBlank() && port != -1) {
-                val inetAddress = InetAddress.getByName(ip)
-                val socketAddress = InetSocketAddress(inetAddress, port)
-                return mutableListOf(
-                    Proxy(
-                        if (type == TYPE_HTTP) Proxy.Type.HTTP else Proxy.Type.SOCKS,
-                        socketAddress
-                    )
-                )
+        return when (val type = SettingsRepository.proxyType) {
+            TYPE_DIRECT -> mutableListOf(Proxy.NO_PROXY)
+            TYPE_SYSTEM -> resolveSystemSelector().select(uri)?.toMutableList()
+                ?: mutableListOf(Proxy.NO_PROXY)
+            TYPE_HTTP, TYPE_SOCKS -> {
+                val ip = SettingsRepository.proxyIp
+                val port = SettingsRepository.proxyPort
+                if (ip.isNotBlank() && validatePort(port)) {
+                    val inetAddress = runCatching { InetAddress.getByName(ip) }.getOrNull()
+                    if (inetAddress != null) {
+                        val socketAddress = InetSocketAddress(inetAddress, port)
+                        return mutableListOf(
+                            Proxy(
+                                if (type == TYPE_HTTP) Proxy.Type.HTTP else Proxy.Type.SOCKS,
+                                socketAddress,
+                            ),
+                        )
+                    }
+                }
+                resolveSystemSelector().select(uri)?.toMutableList()
+                    ?: mutableListOf(Proxy.NO_PROXY)
             }
-        }
 
-        return delegation?.select(uri) ?: alternative.select(uri)
+            else -> mutableListOf(Proxy.NO_PROXY)
+        }
     }
 
     override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) {
-        delegation?.select(uri)
+        if (SettingsRepository.proxyType == TYPE_SYSTEM) {
+            resolveSystemSelector().connectFailed(uri, sa, ioe)
+        }
     }
 }

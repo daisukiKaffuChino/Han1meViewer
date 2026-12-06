@@ -522,6 +522,8 @@ Recommendations are as follows:\n
     <string name="no_exportable_files">No exportable files in private path</string>
     <string name="importing">Exporting…</string>
     <string name="import_complete">Export completed, total %d items</string>
+    <string name="import_partial_complete">Export finished: %1$d succeeded, %2$d failed (originals preserved)</string>
+    <string name="import_failed">Export failed. Original files were preserved in private storage.</string>
     <string name="specify_path_first">Please Specify a Path First</string>
     <string name="path_permission_message">Currently using app internal storage directory or custom path is empty or permission lost</string>
     <string name="pref_export_downloads_title">Export Download Items</string>
