@@ -430,7 +430,7 @@ private fun OnlineWatchHistoryScreen(
         ) {
             PageContent(
                 isLoading = state is PagedUiState.Loading && items.isEmpty(),
-                isError = state is PagedUiState.Error,
+                isError = state is PagedUiState.Error && items.isEmpty(),
                 isEmpty = state is PagedUiState.NoMoreData && items.isEmpty(),
                 onRetry = { onRefresh(sort) },
                 error = {

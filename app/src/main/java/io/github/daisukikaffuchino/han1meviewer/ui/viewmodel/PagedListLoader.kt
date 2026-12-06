@@ -142,6 +142,7 @@ class PagedListLoader<P : Any, I>(
     private var activeJob: Job? = null
     private var requestToken = 0L
     private var inFlight = false
+    private var lastSuccessPayload: P? = null
 
     val isLoading: Boolean
         get() = inFlight
@@ -174,6 +175,10 @@ class PagedListLoader<P : Any, I>(
         val shouldEmitLoading = clearBeforeLoad ||
             (replace && emitLoadingOnReplace) ||
             (!replace && emitLoadingOnAppend)
+
+        if (clearBeforeLoad) {
+            lastSuccessPayload = null
+        }
 
         _state.update { current ->
             val nextItems = if (clearBeforeLoad) emptyList() else current.items
@@ -219,7 +224,7 @@ class PagedListLoader<P : Any, I>(
                                     preparedItems.isNotEmpty() && addedCount > 0
                                 }
                                 publishedPayload = mergePayload(
-                                    if (replace) null else current.uiState.dataOrNull,
+                                    if (replace) null else (current.uiState.dataOrNull ?: lastSuccessPayload),
                                     incomingState.data,
                                     mergedItems,
                                     replace,
@@ -229,10 +234,19 @@ class PagedListLoader<P : Any, I>(
                                     !replace && addedCount == 0 && emptyIncomingAsNoMore -> PagedUiState.NoMoreData
                                     else -> PagedUiState.Success(publishedPayload)
                                 }
+                                lastSuccessPayload = when {
+                                    nextUiState is PagedUiState.Success -> publishedPayload
+                                    replace && preparedItems.isEmpty() -> null
+                                    else -> lastSuccessPayload
+                                }
                                 current.copy(
                                     uiState = nextUiState,
                                     items = mergedItems,
-                                    loadedPage = if (preparedItems.isNotEmpty()) page else current.loadedPage,
+                                    loadedPage = when {
+                                        preparedItems.isNotEmpty() -> page
+                                        replace -> 0
+                                        else -> current.loadedPage
+                                    },
                                     totalPages = nextTotalPages,
                                     isLoadingMore = false,
                                     hasMore = hasMoreNext,
@@ -274,7 +288,9 @@ class PagedListLoader<P : Any, I>(
                                 current.copy(
                                     uiState = PagedUiState.Error(
                                         throwable = incomingState.throwable,
-                                        cached = incomingState.cached ?: current.uiState.dataOrNull,
+                                        cached = incomingState.cached
+                                            ?: current.uiState.dataOrNull
+                                            ?: lastSuccessPayload,
                                     ),
                                     isLoadingMore = false,
                                 )
@@ -291,7 +307,7 @@ class PagedListLoader<P : Any, I>(
                         current.copy(
                             uiState = PagedUiState.Error(
                                 throwable = e,
-                                cached = current.uiState.dataOrNull,
+                                cached = current.uiState.dataOrNull ?: lastSuccessPayload,
                             ),
                             isLoadingMore = false,
                         )
@@ -390,6 +406,7 @@ class PagedListLoader<P : Any, I>(
         activeJob?.cancel()
         activeJob = null
         inFlight = false
+        lastSuccessPayload = null
         _state.value = PagedListState(uiState = uiState)
     }
 
@@ -399,11 +416,14 @@ class PagedListLoader<P : Any, I>(
         activeJob?.cancel()
         activeJob = null
         inFlight = false
+        if (clearItems) {
+            lastSuccessPayload = null
+        }
         _state.update { current ->
             PagedListState(
                 uiState = PagedUiState.Error(
                     throwable = throwable,
-                    cached = if (clearItems) null else current.uiState.dataOrNull,
+                    cached = if (clearItems) null else (current.uiState.dataOrNull ?: lastSuccessPayload),
                 ),
                 items = if (clearItems) emptyList() else current.items,
                 loadedPage = if (clearItems) 0 else current.loadedPage,

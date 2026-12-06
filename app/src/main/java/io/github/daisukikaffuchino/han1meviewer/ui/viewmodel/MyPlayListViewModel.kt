@@ -153,7 +153,6 @@ class MyPlayListViewModel : ViewModel(), PlaylistController {
     }
 
     override fun goToPlaylistListPage(page: Int) {
-        if (playlistsLoader.isLoading) return
         playlistPage = page
         loadMyPlayList(page, forceReload = true)
     }
@@ -161,9 +160,9 @@ class MyPlayListViewModel : ViewModel(), PlaylistController {
     // 获取单个 playlist 内容
     override fun getPlaylistItems(page: Int, listCode: String, refresh: Boolean) {
         LogUtil.i("getPlaylistItems", "isLoadingMore:$isLoadingMore,listCode:$listCode")
-        if (listCode.isBlank() || playlistItemsLoader.isLoading) return
-        currentPage = page
         val isReplace = page == 1 || refresh
+        if (listCode.isBlank() || (!isReplace && playlistItemsLoader.isLoading)) return
+        currentPage = page
         if (isReplace) {
             _playlistDesc.value = null
         }
@@ -179,7 +178,6 @@ class MyPlayListViewModel : ViewModel(), PlaylistController {
     }
 
     override fun goToPlaylistPage(page: Int, listCode: String) {
-        if (playlistItemsLoader.isLoading) return
         currentPage = page
         getPlaylistItems(page, listCode, refresh = true)
     }
@@ -192,8 +190,10 @@ class MyPlayListViewModel : ViewModel(), PlaylistController {
         viewModelScope.launch {
             MyListRepository.deleteMyListItems(listCode, videoCode, position, csrfToken).collect {
                 _deleteFromPlaylistFlow.emit(it)
-                if (it is UiState.Success) {
-                    playlistItemsLoader.removeAt(position)
+                if (it is UiState.Success && _currentListInfo.value?.first == listCode) {
+                    playlistItemsLoader.updateItems { items ->
+                        items.filterNot { item -> item.videoCode == videoCode }
+                    }
                 }
             }
         }
@@ -208,7 +208,7 @@ class MyPlayListViewModel : ViewModel(), PlaylistController {
         viewModelScope.launch {
             MyListRepository.modifyPlaylist(listCode, title, desc, delete, csrfToken).collect {
                 _modifyPlaylistFlow.emit(it)
-                if (delete) {
+                if (delete && it is UiState.Success) {
                     clearMyListItems()
                 }
             }
@@ -221,7 +221,8 @@ class MyPlayListViewModel : ViewModel(), PlaylistController {
     }
 
     override fun clearCurrentList() {
-        playlistItemsLoader.clearItems()
+        _playlistDesc.value = null
+        playlistItemsLoader.clear()
     }
 
     private val _createPlaylistFlow = MutableSharedFlow<UiState<Unit>>()

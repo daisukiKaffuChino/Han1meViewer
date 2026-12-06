@@ -487,7 +487,7 @@ class MpvPlaybackEngine(
                 fileActive = false
                 hasReachedEndOfFile = false
                 stalledByWatchdog = false
-                mpvTimePosSec = 0.0
+                mpvTimePosSec = (lastLoadedRequest?.startPositionMs ?: 0L).coerceAtLeast(0L) / 1000.0
                 mpvDurationSec = 0.0
                 mpvCacheDurationSec = 0.0
                 stopStallWatchdog()

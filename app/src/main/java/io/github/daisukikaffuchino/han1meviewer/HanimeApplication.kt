@@ -49,10 +49,10 @@ class HanimeApplication : Application(), Application.ActivityLifecycleCallbacks,
     companion object {
         const val TAG = "HanimeApplication"
         private const val MIB = 1024L * 1024L
-    }
 
-    /** 应用级后台作用域，用于与界面无关的一次性初始化。 */
-    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        /** 应用级后台作用域，用于与界面生命周期无关的初始化及持久化落库。 */
+        internal val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
 
     @Volatile
     private var imageLoaderInitialized = false

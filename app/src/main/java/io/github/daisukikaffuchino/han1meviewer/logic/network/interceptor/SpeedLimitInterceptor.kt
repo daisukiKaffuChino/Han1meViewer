@@ -4,7 +4,11 @@ import okhttp3.Interceptor
 import okhttp3.Response
 import io.github.daisukikaffuchino.han1meviewer.logic.model.DOWNLOAD_SPEED_BYTES
 
-class SpeedLimitInterceptor(var maxSpeed: Long) : Interceptor {
+class SpeedLimitInterceptor(
+    private val maxSpeedProvider: () -> Long,
+) : Interceptor {
+
+    constructor(maxSpeed: Long) : this({ maxSpeed })
 
     companion object {
         const val NO_LIMIT_INDEX = 0
@@ -17,7 +21,7 @@ class SpeedLimitInterceptor(var maxSpeed: Long) : Interceptor {
         val response = chain.proceed(chain.request())
         val body = response.body
         return response.newBuilder()
-            .body(SpeedLimitResponseBody(body, maxSpeed))
+            .body(SpeedLimitResponseBody(body, maxSpeedProvider()))
             .build()
     }
 }

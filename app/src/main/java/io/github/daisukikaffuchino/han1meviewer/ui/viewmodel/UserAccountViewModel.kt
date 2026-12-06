@@ -10,6 +10,7 @@ import io.github.daisukikaffuchino.han1meviewer.logic.model.UserAccountAction
 import io.github.daisukikaffuchino.han1meviewer.logic.model.UserAccountActionEvent
 import io.github.daisukikaffuchino.han1meviewer.logic.model.UserAccountSubmittingState
 import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -28,16 +29,20 @@ class UserAccountViewModel : ViewModel() {
     private val _submittingState = MutableStateFlow(UserAccountSubmittingState.Idle)
     val submittingState = _submittingState.asStateFlow()
 
+    private var loadAccountJob: Job? = null
+
     fun loadAccount(forceReload: Boolean = false) {
         if (!forceReload && _accountState.value is UiState.Success) return
         val userId = SettingsRepository.savedUserId
         if (userId.isBlank()) {
+            loadAccountJob?.cancel()
             _accountState.value = UiState.Error(
                 NotLoggedInException()
             )
             return
         }
-        viewModelScope.launch {
+        loadAccountJob?.cancel()
+        loadAccountJob = viewModelScope.launch {
             _accountState.value = UiState.Loading
             AccountRepository.getUserAccountPage(userId).collect { state ->
                 _accountState.value = state
@@ -50,19 +55,19 @@ class UserAccountViewModel : ViewModel() {
         if (_submittingState.value != UserAccountSubmittingState.Idle) return
         viewModelScope.launch {
             _submittingState.value = UserAccountSubmittingState.UpdatingProfile
-            _actionFlow.emit(UserAccountActionEvent(UserAccountAction.ProfileUpdated, UiState.Loading))
-            AccountRepository.updateUserAccountProfile(
-                userId = account.userId,
-                csrfToken = account.csrfToken,
-                name = name,
-            ).collect { state ->
-                _actionFlow.emit(UserAccountActionEvent(UserAccountAction.ProfileUpdated, state))
-                if (state is UiState.Success) {
-                    loadAccount(forceReload = true)
+            try {
+                AccountRepository.updateUserAccountProfile(
+                    userId = account.userId,
+                    csrfToken = account.csrfToken,
+                    name = name,
+                ).collect { state ->
+                    _actionFlow.emit(UserAccountActionEvent(UserAccountAction.ProfileUpdated, state))
+                    if (state is UiState.Success) {
+                        loadAccount(forceReload = true)
+                    }
                 }
-                if (state !is UiState.Loading) {
-                    _submittingState.value = UserAccountSubmittingState.Idle
-                }
+            } finally {
+                _submittingState.value = UserAccountSubmittingState.Idle
             }
         }
     }
@@ -72,41 +77,42 @@ class UserAccountViewModel : ViewModel() {
         if (_submittingState.value != UserAccountSubmittingState.Idle) return
         viewModelScope.launch {
             _submittingState.value = UserAccountSubmittingState.UpdatingPassword
-            _actionFlow.emit(UserAccountActionEvent(UserAccountAction.PasswordUpdated, UiState.Loading))
-            AccountRepository.updateUserAccountPassword(
-                userId = account.userId,
-                csrfToken = account.csrfToken,
-                oldPassword = oldPassword,
-                newPassword = newPassword,
-                newPasswordConfirm = newPasswordConfirm,
-            ).collect { state ->
-                _actionFlow.emit(UserAccountActionEvent(UserAccountAction.PasswordUpdated, state))
-                if (state !is UiState.Loading) {
-                    _submittingState.value = UserAccountSubmittingState.Idle
+            try {
+                AccountRepository.updateUserAccountPassword(
+                    userId = account.userId,
+                    csrfToken = account.csrfToken,
+                    oldPassword = oldPassword,
+                    newPassword = newPassword,
+                    newPasswordConfirm = newPasswordConfirm,
+                ).collect { state ->
+                    _actionFlow.emit(UserAccountActionEvent(UserAccountAction.PasswordUpdated, state))
                 }
+            } finally {
+                _submittingState.value = UserAccountSubmittingState.Idle
             }
         }
     }
 
-    fun updateAvatar(avatarFile: File) {
-        val account = (_accountState.value as? UiState.Success)?.data ?: return
-        if (_submittingState.value != UserAccountSubmittingState.Idle) return
+    fun updateAvatar(avatarFile: File): Boolean {
+        val account = (_accountState.value as? UiState.Success)?.data ?: return false
+        if (_submittingState.value != UserAccountSubmittingState.Idle) return false
         viewModelScope.launch {
             _submittingState.value = UserAccountSubmittingState.UpdatingAvatar
-            _actionFlow.emit(UserAccountActionEvent(UserAccountAction.AvatarUpdated, UiState.Loading))
-            AccountRepository.updateUserAccountAvatar(
-                userId = account.userId,
-                csrfToken = account.csrfToken,
-                avatarFile = avatarFile,
-            ).collect { state ->
-                _actionFlow.emit(UserAccountActionEvent(UserAccountAction.AvatarUpdated, state))
-                if (state is UiState.Success) {
-                    loadAccount(forceReload = true)
+            try {
+                AccountRepository.updateUserAccountAvatar(
+                    userId = account.userId,
+                    csrfToken = account.csrfToken,
+                    avatarFile = avatarFile,
+                ).collect { state ->
+                    _actionFlow.emit(UserAccountActionEvent(UserAccountAction.AvatarUpdated, state))
+                    if (state is UiState.Success) {
+                        loadAccount(forceReload = true)
+                    }
                 }
-                if (state !is UiState.Loading) {
-                    _submittingState.value = UserAccountSubmittingState.Idle
-                }
+            } finally {
+                _submittingState.value = UserAccountSubmittingState.Idle
             }
         }
+        return true
     }
 }

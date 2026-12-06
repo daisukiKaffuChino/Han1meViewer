@@ -14,14 +14,19 @@ import io.github.daisukikaffuchino.han1meviewer.logic.network.service.HanimeSubs
  * @time 2022/06/08 008 22:35
  */
 object HanimeNetwork {
+    @Volatile
     var hanimeService = _hanimeService
         private set
+    @Volatile
     var getchuService = _getchuService
         private set
+    @Volatile
     var commentService = _commentService
         private set
+    @Volatile
     var myListService = _myListService
         private set
+    @Volatile
     var subscriptionService = _subscriptionService
         private set
 
@@ -46,5 +51,6 @@ object HanimeNetwork {
         getchuService = _getchuService
         commentService = _commentService
         myListService = _myListService
+        subscriptionService = _subscriptionService
     }
 }

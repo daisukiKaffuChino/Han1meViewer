@@ -9,7 +9,6 @@ import io.github.daisukikaffuchino.han1meviewer.logic.network.interceptor.UrlLog
 import io.github.daisukikaffuchino.han1meviewer.logic.network.interceptor.UserAgentInterceptor
 import io.github.daisukikaffuchino.han1meviewer.logic.network.ech.echTransport
 import io.github.daisukikaffuchino.utils.applicationContext
-import io.github.daisukikaffuchino.utils.unsafeLazy
 import okhttp3.Cache
 import okhttp3.CookieJar
 import okhttp3.OkHttpClient
@@ -30,8 +29,8 @@ object ServiceCreator {
         maxSize = 10 * 1024 * 1024
     )
 
-    private val downloadSpeedLimitInterceptor by unsafeLazy {
-        SpeedLimitInterceptor(maxSpeed = SettingsRepository.downloadSpeedLimit)
+    private val downloadSpeedLimitInterceptor = SpeedLimitInterceptor {
+        SettingsRepository.downloadSpeedLimit
     }
 
     private val dns = HDns()
@@ -51,12 +50,15 @@ object ServiceCreator {
     /**
      * OkHttpClient
      */
+    @Volatile
     var hClient: OkHttpClient = buildHClient()
         private set
 
+    @Volatile
     var downloadClient: OkHttpClient = buildDownloadClient()
         private set
 
+    @Volatile
     var getchuClient: OkHttpClient = buildGetchuClient()
         private set
 

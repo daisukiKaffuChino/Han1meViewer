@@ -273,23 +273,6 @@ fun NetworkSettingsScreen(
                 )
             }
 
-            SettingsSectionTitle(titleRes = R.string.builtin_dns)
-            SettingsSegmentedGroup {
-                SettingSwitchItem(
-                    title = stringResource(R.string.use_built_in_hosts),
-                    summary = stringResource(R.string.use_built_in_hosts_summary),
-                    checked = state.useBuiltInHosts,
-                    iconRes = R.drawable.ic_hosts,
-                    onCheckedChange = onUseBuiltInHostsChange,
-                )
-                SettingNavigationItem(
-                    title = stringResource(R.string.custom_hosts),
-                    summary = if (customHostsData.isBlank()) stringResource(R.string.custom_hosts_empty_summary) else customHostsData.take(60),
-                    iconRes = R.drawable.ic_edit_square,
-                    onClick = { showCustomHostsDialog = true },
-                )
-            }
-
             SettingsSectionTitle(titleRes = R.string.doh_ech)
             SettingsSegmentedGroup {
                 SettingNavigationItem(
@@ -310,6 +293,23 @@ fun NetworkSettingsScreen(
                     summary = stringResource(R.string.ech_help_summary),
                     iconRes = R.drawable.ic_help,
                     onClick = { showEchHelpDialog = true },
+                )
+            }
+
+            SettingsSectionTitle(titleRes = R.string.builtin_dns)
+            SettingsSegmentedGroup {
+                SettingSwitchItem(
+                    title = stringResource(R.string.use_built_in_hosts),
+                    summary = stringResource(R.string.use_built_in_hosts_summary),
+                    checked = state.useBuiltInHosts,
+                    iconRes = R.drawable.ic_hosts,
+                    onCheckedChange = onUseBuiltInHostsChange,
+                )
+                SettingNavigationItem(
+                    title = stringResource(R.string.custom_hosts),
+                    summary = if (customHostsData.isBlank()) stringResource(R.string.custom_hosts_empty_summary) else customHostsData.take(60),
+                    iconRes = R.drawable.ic_edit_square,
+                    onClick = { showCustomHostsDialog = true },
                 )
             }
 

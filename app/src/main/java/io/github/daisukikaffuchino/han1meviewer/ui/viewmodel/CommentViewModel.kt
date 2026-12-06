@@ -76,7 +76,9 @@ class CommentViewModel : ViewModel() {
     private var nextCommentOffset: Int? = null
     private var currentCommentType: String? = null
     private var loadingMoreComments = false
+    private var loadMoreToken = 0L
     private var loadMoreJob: Job? = null
+    private var replyRequestJob: Job? = null
 
     /**
      * 最近一次請求的評論目標（影片代碼或預覽月份）。
@@ -133,8 +135,10 @@ class CommentViewModel : ViewModel() {
     fun clearCommentData() {
         commentRequestJob?.cancel()
         commentRequestJob = null
+        loadMoreToken++
         loadMoreJob?.cancel()
         loadMoreJob = null
+        loadingMoreComments = false
         _hasMoreComments.value = false
         nextCommentOffset = null
         _videoCommentFlow.value = emptyList()
@@ -146,7 +150,10 @@ class CommentViewModel : ViewModel() {
         _hasMoreComments.value = false
         nextCommentOffset = null
         commentRequestJob?.cancel()
+        loadMoreToken++
         loadMoreJob?.cancel()
+        loadMoreJob = null
+        loadingMoreComments = false
         commentRequestJob = viewModelScope.launch {
             _videoCommentStateFlow.value = UiState.Loading
             CommentRepository.getComments(type, code).collect { state ->
@@ -188,16 +195,21 @@ class CommentViewModel : ViewModel() {
         val code = lastCommentCode ?: return
         if (!_hasMoreComments.value || loadingMoreComments) return
         val offset = nextCommentOffset ?: return
+        val token = ++loadMoreToken
         loadingMoreComments = true
         loadMoreJob = viewModelScope.launch {
             try {
                 CommentRepository.getComments(type, code, offset).collect { state ->
-                    if (state is UiState.Success && lastCommentCode == code) {
+                    if (state is UiState.Success &&
+                        loadMoreToken == token &&
+                        lastCommentCode == code &&
+                        currentCommentType == type
+                    ) {
                         _videoCommentFlow.update { prevList ->
                             mergeDistinctByKey(
                                 existing = prevList,
                                 incoming = state.data.videoComment,
-                                key = VideoComments.VideoComment::id,
+                                key = VideoComments.VideoComment::stableKey,
                             ).first
                         }
                         _hasMoreComments.value = state.data.hasMoreComments
@@ -205,7 +217,9 @@ class CommentViewModel : ViewModel() {
                     }
                 }
             } finally {
-                loadingMoreComments = false
+                if (loadMoreToken == token) {
+                    loadingMoreComments = false
+                }
             }
         }
     }
@@ -215,7 +229,8 @@ class CommentViewModel : ViewModel() {
     }
 
     fun getCommentReply(commentId: String) {
-        viewModelScope.launch {
+        replyRequestJob?.cancel()
+        replyRequestJob = viewModelScope.launch {
             // 每次获取评论回复时，都会重新加载
             _videoReplyStateFlow.value = UiState.Loading
             CommentRepository.getCommentReply(commentId).collect { state ->
@@ -247,8 +262,8 @@ class CommentViewModel : ViewModel() {
                     val newComment = (state as? UiState.Success)?.data?.comment
                     if (newComment != null) {
                         _videoCommentFlow.update { prev ->
-                            val key = newComment.id
-                            if (key != null && prev.any { it.id == key }) {
+                            val key = newComment.stableKey
+                            if (prev.any { it.stableKey == key }) {
                                 prev
                             } else {
                                 listOf(newComment) + prev
@@ -270,7 +285,13 @@ class CommentViewModel : ViewModel() {
                     val result = (state as? UiState.Success)?.data ?: return@collect
                     // 新回覆直接插入子評論列表末尾
                     result.comment?.let { newReply ->
-                        _videoReplyFlow.update { prev -> prev + newReply }
+                        _videoReplyFlow.update { prev ->
+                            if (prev.any { it.stableKey == newReply.stableKey }) {
+                                prev
+                            } else {
+                                prev + newReply
+                            }
+                        }
                     }
                     // 父評論的「查看 N 則回覆」+1
                     result.parentCommentId?.let { parentId ->
@@ -334,7 +355,7 @@ class CommentViewModel : ViewModel() {
                     when (commentPlace) {
                         CommentPlace.COMMENT -> _videoCommentFlow.update { prevList ->
                             prevList.map { item ->
-                                if (item.reportableId == comment.reportableId){
+                                if (item.stableKey == comment.stableKey) {
                                     item.handleCommentLike(argState.data)
                                 } else {
                                     item
@@ -344,7 +365,7 @@ class CommentViewModel : ViewModel() {
 
                         CommentPlace.CHILD_COMMENT -> _videoReplyFlow.update { prevList ->
                             prevList.map { item ->
-                                if (item.reportableId == comment.reportableId){
+                                if (item.stableKey == comment.stableKey) {
                                     item.handleCommentLike(argState.data)
                                 } else {
                                     item

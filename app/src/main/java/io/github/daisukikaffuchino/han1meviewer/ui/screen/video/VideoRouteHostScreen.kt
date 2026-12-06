@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.daisukikaffuchino.han1meviewer.BuildConfig
+import io.github.daisukikaffuchino.han1meviewer.HanimeApplication
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.getHanimeVideoLink
@@ -403,10 +404,36 @@ fun VideoRouteHostScreen(
         activity.setKeepScreenOn(keepScreenOnOwner, shouldKeepScreenOn)
     }
 
+    fun markWatchedIfReachedThreshold(progress: PlaybackProgress = playbackController.progress.value) {
+        if (watchedMarked || viewModel.fromDownload || route.isDirectMedia) return
+        val duration = progress.durationMs
+        if (duration <= 0L) return
+        val threshold = SettingsRepository.watchedProgressThreshold
+        if (progress.positionMs * 100L >= duration * threshold) {
+            watchedMarked = true
+            HanimeApplication.applicationScope.launch {
+                DatabaseRepo.WatchHistory.markWatched(route.videoCode)
+            }
+        }
+    }
+
+    fun persistWatchProgress() {
+        if (route.isDirectMedia || route.videoCode.isBlank()) return
+        val phase = playbackController.state.value.engine.phase
+        if (phase != PlaybackPhase.Ready && phase != PlaybackPhase.Ended) return
+        val progressSnapshot = playbackController.progress.value
+        val positionMs = progressSnapshot.positionMs.coerceAtLeast(0L)
+        markWatchedIfReachedThreshold(progressSnapshot)
+        HanimeApplication.applicationScope.launch {
+            DatabaseRepo.WatchHistory.updateProgress(route.videoCode, positionMs)
+        }
+    }
+
     LaunchedEffect(isBackStackTop, playbackController, pageHost) {
         if (isBackStackTop) {
             activity.registerCurrentVideoHost(pageHost)
         } else {
+            persistWatchProgress()
             if (!playbackController.state.value.engine.isCasting) {
                 playbackController.pause()
             }
@@ -442,6 +469,7 @@ fun VideoRouteHostScreen(
         }
         activity.onBackPressedDispatcher.addCallback(lifecycleOwner, backCallback)
         onDispose {
+            persistWatchProgress()
             activity.setKeepScreenOn(keepScreenOnOwner, false)
             activity.unregisterCurrentVideoHost(pageHost)
             playbackController.release()
@@ -464,19 +492,6 @@ fun VideoRouteHostScreen(
                     isAppearanceLightStatusBars = restoreLightSystemBars
                     isAppearanceLightNavigationBars = restoreLightSystemBars
                 }
-            }
-        }
-    }
-
-    fun markWatchedIfReachedThreshold(progress: PlaybackProgress = playbackController.progress.value) {
-        if (watchedMarked || viewModel.fromDownload || route.isDirectMedia) return
-        val duration = progress.durationMs
-        if (duration <= 0L) return
-        val threshold = SettingsRepository.watchedProgressThreshold
-        if (progress.positionMs * 100L >= duration * threshold) {
-            watchedMarked = true
-            scope.launch {
-                DatabaseRepo.WatchHistory.markWatched(route.videoCode)
             }
         }
     }
@@ -512,16 +527,7 @@ fun VideoRouteHostScreen(
         val lifecycleObserver = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
-                    if (!route.isDirectMedia) {
-                        val progress = playbackController.currentPositionMs
-                        markWatchedIfReachedThreshold()
-                        scope.launch {
-                            DatabaseRepo.WatchHistory.updateProgress(
-                                route.videoCode,
-                                progress
-                            )
-                        }
-                    }
+                    persistWatchProgress()
                 }
 
                 Lifecycle.Event.ON_STOP -> {

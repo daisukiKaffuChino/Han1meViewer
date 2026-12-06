@@ -40,7 +40,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -95,20 +97,20 @@ fun AccountScreen(
     }
     val state by viewModel.accountState.collectAsStateWithLifecycle()
     val submittingState by viewModel.submittingState.collectAsStateWithLifecycle()
-    val modifySuccess = stringResource(R.string.modify_success)
     val context = LocalContext.current
+    var passwordClearTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         viewModel.loadAccount()
     }
 
-    LaunchedEffect(pendingAvatarCropResult) {
+    LaunchedEffect(pendingAvatarCropResult, state, submittingState) {
         val filePath = pendingAvatarCropResult ?: return@LaunchedEffect
-        viewModel.updateAvatar(java.io.File(filePath))
-        onAvatarCropResultConsumed()
+        if (viewModel.updateAvatar(java.io.File(filePath))) {
+            onAvatarCropResultConsumed()
+        }
     }
 
     LaunchedEffect(viewModel) {
-
         viewModel.actionFlow.collect { event ->
             when (event.state) {
                 UiState.Empty -> Unit
@@ -126,14 +128,11 @@ fun AccountScreen(
                         UserAccountAction.ProfileUpdated,
                         UserAccountAction.AvatarUpdated -> onRefreshHome()
 
-                        UserAccountAction.PasswordUpdated -> Unit
+                        UserAccountAction.PasswordUpdated -> {
+                            passwordClearTick++
+                        }
                     }
-                    val message = when (event.action) {
-                        UserAccountAction.ProfileUpdated -> modifySuccess
-                        UserAccountAction.PasswordUpdated -> modifySuccess
-                        UserAccountAction.AvatarUpdated -> modifySuccess
-                    }
-                    SonnerToast.error(message)
+                    SonnerToast.success(context.getString(R.string.modify_success))
                 }
 
                 UiState.Loading -> Unit
@@ -170,6 +169,7 @@ fun AccountScreen(
             AccountContent(
                 account = account,
                 submittingState = submittingState,
+                passwordClearTick = passwordClearTick,
                 contentPadding = paddingValues,
                 onUpdateProfile = viewModel::updateProfile,
                 onUpdatePassword = viewModel::updatePassword,
@@ -192,6 +192,7 @@ fun AccountScreen(
 private fun AccountContent(
     account: UserAccount,
     submittingState: UserAccountSubmittingState,
+    passwordClearTick: Int = 0,
     contentPadding: PaddingValues,
     onUpdateProfile: (String) -> Unit,
     onUpdatePassword: (String, String, String) -> Unit,
@@ -203,11 +204,18 @@ private fun AccountContent(
     val scrollState = rememberScrollState()
 
     var name by rememberSaveable(account.username) { mutableStateOf(account.username) }
-    var email by rememberSaveable(account.email) { mutableStateOf(account.email) }
 
     val oldPasswordState = rememberTextFieldState()
     val newPasswordState = rememberTextFieldState()
     val newPasswordConfirmState = rememberTextFieldState()
+
+    LaunchedEffect(passwordClearTick) {
+        if (passwordClearTick > 0) {
+            oldPasswordState.clearText()
+            newPasswordState.clearText()
+            newPasswordConfirmState.clearText()
+        }
+    }
 
     var oldPasswordVisible by rememberSaveable { mutableStateOf(false) }
     var newPasswordVisible by rememberSaveable { mutableStateOf(false) }
@@ -254,6 +262,7 @@ private fun AccountContent(
 
                     SmallFloatingActionButton(
                         onClick = {
+                            if (isSubmitting) return@SmallFloatingActionButton
                             VibrationUtil.performHapticFeedback(view)
                             onPickAvatar()
                         },
@@ -355,8 +364,8 @@ private fun AccountContent(
                 )
 
                 OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
+                    value = account.email,
+                    onValueChange = {},
                     label = { Text(stringResource(R.string.email)) },
                     leadingIcon = {
                         Icon(
@@ -367,15 +376,13 @@ private fun AccountContent(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
-                    enabled = account.emailEditable,
+                    enabled = false,
                 )
 
                 Button(
                     onClick = { onUpdateProfile(name.trim()) },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !isSubmitting &&
-                        name.isNotBlank() &&
-                        (!account.emailEditable || email.isNotBlank()),
+                    enabled = !isSubmitting && name.isNotBlank(),
                 ) {
                     if (isUpdatingProfile) {
                         LoadingIndicator(
@@ -518,9 +525,6 @@ private fun AccountContent(
                             SonnerToast.warning(R.string.password_not_match)
                         } else {
                             onUpdatePassword(oldPassword, newPassword, newPasswordConfirm)
-                            oldPasswordState.clearText()
-                            newPasswordState.clearText()
-                            newPasswordConfirmState.clearText()
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),

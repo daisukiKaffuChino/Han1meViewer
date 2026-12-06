@@ -57,7 +57,7 @@ Han1meViewer 是一个使用 Kotlin 开发的 Android 客户端，用于浏览�
 - 新增无需登录的本地列表，稍后观看、喜欢的影片和播放清单与在线列表独立保存，并支持本地与在线数据的 JSON 导出和合并导入。
 - 在线列表与搜索结果支持分页导航；播放器新增允许自动播放、自动续播、单集循环播放，以及可调的“已观看”进度门槛。
 - 已下载页面新增搜索与排序（时间、首字母正反序），匹配时归一化简体、繁体与日文汉字。
-- 新增基于 Conscrypt 的 ECH 传输，通过 DoH 解析 ECHConfigList，核心域名绕过系统代理；静态资源可优先走 Rust（quiche）的 QUIC/H3 通道，失败自动回退 TCP+ECH。WebView 登录与 Cloudflare 验证、图片加载也统一接入该通道。
+- 新增基于 Conscrypt 的 ECH 传输，通过 DoH 解析 HTTPS 记录中的 ECHConfigList，支持代理优先策略与 ECH 诊断页；WebView 登录、Cloudflare 验证与图片加载也统一接入该通道。
 
 ### 近期修复和完善
 

@@ -774,7 +774,7 @@ fun SearchStateIndicator(
             picRes = R.drawable.h_chan_speechless
         )
 
-        is PagedUiState.Error -> EmptyContent(
+        is PagedUiState.Error -> if (resultCount == 0) EmptyContent(
             hint = stringResource(
                 R.string.search_load_failed_with_reason,
                 state.throwable.toUiMessage()

@@ -429,6 +429,7 @@ private fun PlaylistSheetContent(
                         lastVisibleItem >= totalItems - 3 &&
                         playlistState !is PagedUiState.Loading &&
                         playlistState !is PagedUiState.NoMoreData &&
+                        playlistState !is PagedUiState.Error &&
                         !viewModel.isLoadingMore
                     ) {
                         viewModel.currentPage++

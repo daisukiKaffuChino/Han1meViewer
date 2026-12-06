@@ -8,5 +8,10 @@ add_library(
         kaffu.c
 )
 
-find_library(log-lib log)
-target_link_libraries(chino ${log-lib})
+set_target_properties(
+        chino
+        PROPERTIES
+        C_VISIBILITY_PRESET hidden
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON
+)

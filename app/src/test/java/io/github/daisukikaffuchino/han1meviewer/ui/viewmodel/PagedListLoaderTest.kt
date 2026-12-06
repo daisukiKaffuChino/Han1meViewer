@@ -202,4 +202,71 @@ class PagedListLoaderTest {
 
         scope.cancel()
     }
+
+    @Test
+    fun `emitLoadingOnAppend preserves cached payload on append error and previous payload on merge`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val loader = PagedListLoader<FakePage, FakeItem>(
+            scope = scope,
+            key = FakeItem::id,
+            extractItems = FakePage::items,
+            extractTotalPages = FakePage::maxPage,
+            mergePayload = { previous, incoming, mergedItems, replace ->
+                FakePage(
+                    items = mergedItems,
+                    maxPage = incoming.maxPage,
+                    header = if (replace) incoming.header else previous?.header.orEmpty(),
+                )
+            },
+        )
+
+        loader.loadPage(
+            page = 1,
+            replace = true,
+            clearBeforeLoad = true,
+            emitLoadingOnReplace = true,
+            emitLoadingOnAppend = true,
+            fetch = {
+                flowOf(
+                    PagedUiState.Loading,
+                    PagedUiState.Success(
+                        FakePage(listOf(FakeItem("1", "one")), maxPage = 3, header = "keep-me")
+                    ),
+                )
+            },
+        )
+
+        // 追加页失败时即使 emitLoadingOnAppend = true，Error.cached 仍应保留已成功页，不能降级成首屏错
+        val boom = IllegalStateException("page2 failed")
+        loader.loadPage(
+            page = 2,
+            replace = false,
+            clearBeforeLoad = false,
+            emitLoadingOnAppend = true,
+            fetch = { flowOf(PagedUiState.Loading, PagedUiState.Error(boom)) },
+        )
+        val errorState = assertIs<PagedUiState.Error<FakePage>>(loader.uiState.value)
+        assertEquals(boom, errorState.throwable)
+        assertEquals("keep-me", errorState.cached?.header)
+        assertEquals(listOf("1"), loader.items.value.map(FakeItem::id))
+
+        // 重试第 2 页成功时 mergePayload 仍应拿到第 1 页的 previous header
+        loader.loadPage(
+            page = 2,
+            replace = false,
+            clearBeforeLoad = false,
+            emitLoadingOnAppend = true,
+            fetch = {
+                flowOf(
+                    PagedUiState.Loading,
+                    PagedUiState.Success(FakePage(listOf(FakeItem("2", "two")), maxPage = 3, header = "")),
+                )
+            },
+        )
+        val merged = assertIs<PagedUiState.Success<FakePage>>(loader.uiState.value)
+        assertEquals("keep-me", merged.data.header)
+        assertEquals(listOf("1", "2"), merged.data.items.map(FakeItem::id))
+
+        scope.cancel()
+    }
 }

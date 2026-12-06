@@ -33,4 +33,4 @@ jobs:
           "$SDK/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "cmake;3.22.1"
 
       - name: Build and test
-        run: ./gradlew buildDebug :app:testDebugUnitTest -x lint
+        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest -x lint

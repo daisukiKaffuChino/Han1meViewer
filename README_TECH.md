@@ -13,7 +13,7 @@ Han1meViewer 是以 Kotlin + Jetpack Compose 为主的单模块 Android 应用�
 - Jetpack Compose（BOM `2026.12.00`）+ Material 3 `1.5.0`（含 Expressive API、`TextFieldState`、`OutlinedSecureTextField`、`SliderState`）。
 - Navigation 3（`navigation3-runtime` / `navigation3-ui` + `@Serializable` 路由键）。
 - ViewModel + `StateFlow` / `SharedFlow`。
-- Retrofit `3.0.0` + OkHttp `5.5.x` + Conscrypt + DoH + 自研 Rust (`quiche`) H3/ECH 通道。
+- Retrofit `3.0.0` + OkHttp `5.5.x` + Conscrypt `2.10.0` + DoH + TCP/TLS ECH 通道。
 - Jsoup 解析 HTML DOM，`kotlinx.serialization` 处理 JSON。
 - Room + KSP 本地持久化，DataStore Preferences 管理应用设置。
 - WorkManager 后台下载任务。
