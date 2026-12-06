@@ -22,6 +22,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import io.github.daisukikaffuchino.han1meviewer.DOWNLOAD_NOTIFICATION_CHANNEL
 import io.github.daisukikaffuchino.han1meviewer.EMPTY_STRING
+import io.github.daisukikaffuchino.han1meviewer.HanimeApplication
 import io.github.daisukikaffuchino.han1meviewer.HFileManager
 import io.github.daisukikaffuchino.han1meviewer.HFileManager.createVideoName
 import io.github.daisukikaffuchino.han1meviewer.R
@@ -39,10 +40,13 @@ import io.github.daisukikaffuchino.utils.saveTo
 import io.github.daisukikaffuchino.utils.SonnerToast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.DisposableHandle
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -180,8 +184,8 @@ class HanimeDownloadWorker(
 
     private val downloadId = Random.nextInt()
 
-    private suspend fun showToast(block: () -> Unit) {
-        withContext(NonCancellable + Dispatchers.Main.immediate) {
+    private fun showToast(block: () -> Unit) {
+        HanimeApplication.applicationScope.launch(Dispatchers.Main.immediate) {
             block()
         }
     }
@@ -229,7 +233,7 @@ class HanimeDownloadWorker(
                     return@withContext entity
                 }
             } catch (e: Exception) {
-                if (e is CancellationException || e.isStoppedCancellation() || e.isRetryableNetworkError()) {
+                if (e is CancellationException || isStopped || e.isRetryableNetworkError()) {
                     throw e
                 }
                 LogUtil.e(TAG, "下载失败，准备清理残留文件：$videoCode", e)
@@ -320,7 +324,7 @@ class HanimeDownloadWorker(
                         }
                 }
             } catch (e: Exception) {
-                if (e.isRetryableNetworkError() && runAttemptCount < MAX_WORK_RETRY_COUNT) {
+                if (!isStopped && e !is CancellationException && e.isRetryableNetworkError() && runAttemptCount < MAX_WORK_RETRY_COUNT) {
                     DatabaseRepo.HanimeDownload.updateUnfinishedState(
                         videoCode = videoCode,
                         quality = quality,
@@ -374,6 +378,7 @@ class HanimeDownloadWorker(
             var response: Response? = null
             var body: ResponseBody? = null
             var bodyStream: InputStream? = null
+            var callCancelHandle: DisposableHandle? = null
 
             var result: Result = Result.failure(
                 workDataOf(DownloadState.STATE to DownloadState.Failed.mask)
@@ -398,11 +403,19 @@ class HanimeDownloadWorker(
                 var retryCount = 0
 
                 while (downloadedLength < entity.length) {
+                    if (isStopped || !isActive) {
+                        throw CancellationException("Download stopped")
+                    }
                     val requestNeedRange = downloadedLength > 0
                     val requestBuilder = Request.Builder().url(downloadUrl).get()
                     if (requestNeedRange) requestBuilder.header("Range", "bytes=$downloadedLength-")
                     val request = requestBuilder.build()
-                    response = ServiceCreator.downloadClient.newCall(request).await()
+                    val call = ServiceCreator.downloadClient.newCall(request)
+                    callCancelHandle?.dispose()
+                    callCancelHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
+                        if (cause != null) call.cancel()
+                    }
+                    response = call.await()
 
                     // 服务器不支持断点续传时会忽略 Range 请求头，直接返回 200 和完整内容，
                     // 此时应放弃断点从头写入，而不是判定失败导致后续重试一直失败。
@@ -429,11 +442,11 @@ class HanimeDownloadWorker(
                     }
                     if (!canWrite) {
                         val reason = response.toDownloadErrorMessage()
+                        result = Result.failure(workDataOf(DownloadState.STATE to DownloadState.Failed.mask))
                         showFailureNotification(reason)
                         showToast {
                             SonnerToast.error(context.getString(R.string.download_task_failed_s_reason_s, hanimeName, reason))
                         }
-                        result = Result.failure(workDataOf(DownloadState.STATE to DownloadState.Failed.mask))
                         return@withContext result
                     }
 
@@ -444,6 +457,9 @@ class HanimeDownloadWorker(
 
                     try {
                         while (len != -1) {
+                            if (isStopped || !isActive) {
+                                throw CancellationException("Download stopped")
+                            }
                             if (raf != null) {
                                 raf.write(buffer, 0, len)
                             } else if (safChannel != null) {
@@ -466,7 +482,7 @@ class HanimeDownloadWorker(
                             len = bodyStream.read(buffer)
                         }
                     } catch (e: IOException) {
-                        if (!e.isStreamResetCancel() || retryCount >= MAX_STREAM_RETRY_COUNT) {
+                        if (isStopped || !isActive || !e.isStreamResetCancel() || retryCount >= MAX_STREAM_RETRY_COUNT) {
                             throw e
                         }
                         retryCount++
@@ -486,38 +502,39 @@ class HanimeDownloadWorker(
                     throw IOException("Download incomplete: $downloadedLength/${entity.length}")
                 }
 
-                showSuccessNotification()
                 result = Result.success(
                     workDataOf(DownloadState.STATE to DownloadState.Finished.mask)
                 )
+                showSuccessNotification()
 
             } catch (e: Exception) {
-                result = if (e is CancellationException || e.isStoppedCancellation()) {
-                    cancelDownloadNotification()
-                    showToast { SonnerToast.info(R.string.download_error_cancelled) }
-                    Result.success(
+                if (e is CancellationException || isStopped) {
+                    result = Result.success(
                         workDataOf(DownloadState.STATE to DownloadState.Paused.mask)
                     )
+                    cancelDownloadNotification()
+                    showToast { SonnerToast.info(R.string.download_error_cancelled) }
                 } else if (e.isRetryableNetworkError() && runAttemptCount < MAX_WORK_RETRY_COUNT) {
+                    shouldRetry = true
+                    result = Result.retry()
                     val reason = e.toDownloadErrorMessage()
                     showRetryNotification(reason)
                     showToast {
                         SonnerToast.warning(context.getString(R.string.download_task_retrying_s_reason_s, hanimeName, reason))
                     }
-                    shouldRetry = true
-                    Result.retry()
                 } else {
+                    result = Result.failure(
+                        workDataOf(DownloadState.STATE to DownloadState.Failed.mask)
+                    )
                     val reason = e.toDownloadErrorMessage()
                     showFailureNotification(reason)
                     LogUtil.e(TAG, "下载任务失败：${entity.videoCode}", e)
                     showToast {
                         SonnerToast.error(context.getString(R.string.download_task_failed_s_reason_s, hanimeName, reason))
                     }
-                    Result.failure(
-                        workDataOf(DownloadState.STATE to DownloadState.Failed.mask)
-                    )
                 }
             } finally {
+                callCancelHandle?.dispose()
                 val finalState = if (shouldRetry) {
                     DownloadState.Queued
                 } else {
@@ -526,14 +543,14 @@ class HanimeDownloadWorker(
                     )
                 }
                 withContext(NonCancellable) {
-                    runCatching {
+                    try {
                         DatabaseRepo.HanimeDownload.updateProgressAndState(
                             videoCode = videoCode,
                             quality = quality,
                             downloadedLength = downloadedLength,
                             state = finalState,
                         )
-                    }.onFailure { e ->
+                    } catch (e: Exception) {
                         LogUtil.e(TAG, "保存下载最终状态失败：$videoCode", e)
                     }
                 }
@@ -550,10 +567,6 @@ class HanimeDownloadWorker(
 
     private fun IOException.isStreamResetCancel(): Boolean {
         return message?.contains("stream was reset: CANCEL", ignoreCase = true) == true
-    }
-
-    private fun Exception.isStoppedCancellation(): Boolean {
-        return isStopped && this is IOException && message.equals("Canceled", ignoreCase = true)
     }
 
     private fun Exception.isRetryableNetworkError(): Boolean {
