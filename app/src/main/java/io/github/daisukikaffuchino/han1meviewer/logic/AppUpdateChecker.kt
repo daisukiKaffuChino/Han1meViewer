@@ -1,15 +1,13 @@
 package io.github.daisukikaffuchino.han1meviewer.logic
 
 import android.util.Base64
-import io.github.daisukikaffuchino.utils.LogUtil
-import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.logic.model.Announcement
+import io.github.daisukikaffuchino.utils.LogUtil
 import io.github.daisukikaffuchino.utils.applicationContext
 import io.github.daisukikaffuchino.utils.decodeFromStringByBase64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -48,13 +46,12 @@ private data class AppUpdatePayload(
     val announcement: String = "",
 )
 
-@OptIn(ExperimentalSerializationApi::class)
 object AppUpdateChecker {
     private const val TAG = "AppUpdateChecker"
     private const val ENCODED_UPDATE_URL =
         "aHR0cHM6Ly9obm0tMTI1ODY2NDI3Ni5jb3MuYXAtc2hhbmdoYWkubXlxY2xvdWQuY29tL3VwZGF0ZS5qc29u"
     private const val ENCODED_UPDATE_REFERER = "aG5tdmlld2VydXAuY29t"
-    private const val CURRENT_VERSION_CODE = 261007
+    private const val CURRENT_VERSION_CODE = 261206
 
     private val jsonParser = Json {
         ignoreUnknownKeys = true
