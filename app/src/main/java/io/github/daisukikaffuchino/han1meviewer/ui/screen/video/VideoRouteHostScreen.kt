@@ -52,6 +52,7 @@ import io.github.daisukikaffuchino.han1meviewer.HanimeApplication
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.getHanimeVideoLink
+import io.github.daisukikaffuchino.han1meviewer.hanimeMediaHeadersFor
 import io.github.daisukikaffuchino.han1meviewer.logic.DatabaseRepo
 import io.github.daisukikaffuchino.han1meviewer.logic.entity.HKeyframeEntity
 import io.github.daisukikaffuchino.han1meviewer.logic.entity.WatchHistoryEntity
@@ -575,13 +576,10 @@ fun VideoRouteHostScreen(
                     is UiState.Success -> {
                         val info = state.data
                         videoTitle = info.title
-                        val qualities = info.videoUrls.map { (label, link) ->
-                            PlaybackQuality(
-                                label = label,
-                                uri = link.link,
-                                mimeType = link.subtype?.let { "video/$it" },
-                            )
-                        }
+                        // 镜像站影片 CDN 校验 Referer 防盗链，缺失时拿到的是占位影片
+                        val qualities = info.toPlaybackQualities(
+                            attachMediaHeaders = !viewModel.fromDownload && !route.isDirectMedia,
+                        )
                         if (qualities.isEmpty()) {
                             SonnerToast.error(R.string.fail_to_get_video_link)
                             uriHandler.openUri(getHanimeVideoLink(route.videoCode))
@@ -784,10 +782,9 @@ fun VideoRouteHostScreen(
         },
         onRetry = {
             video?.let { info ->
-                val qualities =
-                    info.videoUrls.map { (label, link) ->
-                        PlaybackQuality(label, link.link, mimeType = link.subtype?.let { "video/$it" })
-                    }
+                val qualities = info.toPlaybackQualities(
+                    attachMediaHeaders = !viewModel.fromDownload && !route.isDirectMedia,
+                )
                 playbackController.load(
                     title = info.title,
                     qualities = qualities,
@@ -1142,6 +1139,16 @@ private data class PendingPlayback(
     val artworkUri: String?,
     val startPositionMs: Long,
 )
+
+private fun HanimeVideo.toPlaybackQualities(attachMediaHeaders: Boolean): List<PlaybackQuality> =
+    videoUrls.map { (label, link) ->
+        PlaybackQuality(
+            label = label,
+            uri = link.link,
+            headers = if (attachMediaHeaders) hanimeMediaHeadersFor(link.link) else emptyMap(),
+            mimeType = link.subtype?.let { "video/$it" },
+        )
+    }
 
 private fun isActiveNetworkMetered(context: Context): Boolean {
     val connectivityManager =

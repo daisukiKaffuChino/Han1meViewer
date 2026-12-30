@@ -329,6 +329,7 @@ class ExoPlaybackEngine(
     private fun createMediaSource(request: PlaybackRequest): MediaSource {
         val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(USER_AGENT)
+            .setAllowCrossProtocolRedirects(true)
             .setDefaultRequestProperties(request.headers)
         val dataSourceFactory = DefaultDataSource.Factory(appContext, httpFactory)
         val item = MediaItem.fromUri(request.uri.toUri())

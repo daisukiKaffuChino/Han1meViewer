@@ -462,7 +462,7 @@ class MpvPlaybackEngine(
         awaitingStartFile = true
         pendingLoad = false
         fileActive = false
-        // pause / start / loop-file 会跨 loadfile 残留，每次加载都显式复位
+        // pause / start / loop-file / http-header-fields 会跨 loadfile 残留，每次加载都显式复位
         corePaused = !request.playWhenReady
         MPVLib.setPropertyBoolean("pause", corePaused)
         if (request.startPositionMs > 0L) {
@@ -472,11 +472,24 @@ class MpvPlaybackEngine(
         }
         MPVLib.setPropertyDouble("speed", requestSpeed.toDouble())
         MPVLib.setPropertyString("loop-file", if (request.looping) "inf" else "no")
+        applyHttpHeaders(request.headers)
         if (requestedSuperResolutionIndex > 0) {
             setSuperResolution(requestedSuperResolutionIndex)
         }
         schedulePrepareTimeout()
         MPVLib.command(arrayOf("loadfile", path, "replace"))
+    }
+
+    /**
+     * 把 [PlaybackRequest.headers] 映射为 mpv 的 `http-header-fields`（`Field: value`，逗号分隔）。
+     *
+     * 镜像站影片 CDN 校验 Referer 防盗链，缺失时返回占位影片的 HLS 清单而非真正的 MP4；
+     * 与 ExoPlayer / System 内核共用同一份 headers，各内核行为一致。
+     * `User-Agent` 已由专用的 `user-agent` 选项设置，这里跳过以免重复；
+     * 始终显式写入（无其他头时传空串清空），避免上一段影片的请求头跨 `loadfile` 残留。
+     */
+    private fun applyHttpHeaders(headers: Map<String, String>) {
+        MPVLib.setOptionString("http-header-fields", formatMpvHttpHeaderFields(headers))
     }
 
     private fun handleMpvEventOnMain(eventId: Int) {
@@ -815,3 +828,8 @@ class MpvPlaybackEngine(
         }
     }
 }
+
+internal fun formatMpvHttpHeaderFields(headers: Map<String, String>): String =
+    headers.entries
+        .filterNot { it.key.equals("User-Agent", ignoreCase = true) }
+        .joinToString(",") { "${it.key}: ${it.value}" }

@@ -4,6 +4,7 @@ import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import io.github.daisukikaffuchino.han1meviewer.logic.network.interceptor.CloudflareInterceptor
 import io.github.daisukikaffuchino.han1meviewer.logic.network.interceptor.GetchuInterceptor
 import io.github.daisukikaffuchino.han1meviewer.logic.network.interceptor.MediaCdnRefererInterceptor
+import io.github.daisukikaffuchino.han1meviewer.logic.network.interceptor.MediaRefererInterceptor
 import io.github.daisukikaffuchino.han1meviewer.logic.network.interceptor.SpeedLimitInterceptor
 import io.github.daisukikaffuchino.han1meviewer.logic.network.interceptor.UrlLoggingInterceptor
 import io.github.daisukikaffuchino.han1meviewer.logic.network.interceptor.UserAgentInterceptor
@@ -90,7 +91,9 @@ object ServiceCreator {
             .connectTimeout(5, TimeUnit.SECONDS)
             .protocols(listOf(Protocol.HTTP_1_1))
             .addInterceptor(UserAgentInterceptor)
-            .addInterceptor(MediaCdnRefererInterceptor())
+            // 影片 CDN 防盗链校验 Referer
+            .addInterceptor(MediaRefererInterceptor)
+            .addNetworkInterceptor(MediaCdnRefererInterceptor())
             .addInterceptor(downloadSpeedLimitInterceptor)
             .applyHTransport()
             .build()
