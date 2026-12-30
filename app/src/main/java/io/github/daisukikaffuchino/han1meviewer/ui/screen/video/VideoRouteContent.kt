@@ -144,7 +144,6 @@ fun VideoRouteContent(
                             application.getString(message.resId)
                         }
                     },
-                    pageHost = pageHost,
                 )
             }
         }

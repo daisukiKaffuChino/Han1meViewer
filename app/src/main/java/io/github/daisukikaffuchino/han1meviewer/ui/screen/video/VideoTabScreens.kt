@@ -21,7 +21,6 @@ import io.github.daisukikaffuchino.han1meviewer.logic.entity.CheckInRecordEntity
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeInfo
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeVideo
 import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
-import io.github.daisukikaffuchino.han1meviewer.ui.bridge.VideoPageHost
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.HanimeDefaults
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.HanimeTheme
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.CommentViewModel
@@ -33,6 +32,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.collectAsState
 
 @Composable
 fun RenderVideoIntroductionContent(
@@ -65,7 +65,7 @@ fun RenderVideoIntroductionContent(
         viewModel.videoHostUiStateFlow
             .map { it.hideRelatedInIntro }
             .distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = viewModel.videoHostUiStateFlow.value.hideRelatedInIntro)
+    }.collectAsStateWithLifecycle(initialValue = viewModel.videoHostUiStateFlow.collectAsState().value.hideRelatedInIntro)
     val checkInEnabled by SettingsRepository.checkInEnabledFlow.collectAsStateWithLifecycle()
     val videoShareText = video?.title?.let { title ->
         getHanimeShareText(title, videoCode)
@@ -144,7 +144,6 @@ fun RenderVideoCommentContent(
     viewModel: CommentViewModel,
     reportMessages: MutableSharedFlow<CommentMessage>,
     getMessageText: (CommentViewModel.Message) -> String,
-    pageHost: VideoPageHost? = null,
 ) {
     val commentUiState = remember(videoCode) {
         viewModel.getCommentUiState(videoCode)
@@ -222,12 +221,12 @@ fun RenderVideoCommentContent(
                 val childReportFlow = remember(viewModel.reportMessage) {
                     viewModel.reportMessage.map { message ->
                         val text = if (message.args.isNotEmpty()) {
-                            io.github.daisukikaffuchino.utils.application.getString(
+                            application.getString(
                                 message.resId,
                                 *message.args.toTypedArray()
                             )
                         } else {
-                            io.github.daisukikaffuchino.utils.application.getString(message.resId)
+                            application.getString(message.resId)
                         }
                         CommentMessage(text)
                     }
