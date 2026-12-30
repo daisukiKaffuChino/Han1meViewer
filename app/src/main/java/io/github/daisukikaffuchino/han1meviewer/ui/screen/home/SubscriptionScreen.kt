@@ -68,6 +68,8 @@ fun SubscriptionScreen(
 ) {
     val state by viewModel.subscriptionsState.collectAsStateWithLifecycle()
     val loadedPage by viewModel.loadedPage.collectAsStateWithLifecycle()
+    val isLoadingMore by viewModel.isLoadingMore.collectAsStateWithLifecycle()
+    val hasMore by viewModel.hasMore.collectAsStateWithLifecycle()
     val settings by SettingsRepository.settings.collectAsStateWithLifecycle()
     val cachedArtists = rememberSaveable { mutableStateOf<List<SubscriptionItem>>(emptyList()) }
     val cachedVideos =
@@ -108,6 +110,8 @@ fun SubscriptionScreen(
         artists = cachedArtists.value,
         videos = cachedVideos.value,
         isRefreshing = isRefreshing,
+        isLoadingMore = isLoadingMore,
+        hasMore = hasMore,
         canLoadMore = canLoadMore,
         currentPage = loadedPage,
         maxPage = maxPage,
@@ -148,6 +152,7 @@ fun SubscriptionScreen(
             }
 
             SubscriptionEvent.OnLoadMore -> viewModel.loadMySubscriptions()
+            SubscriptionEvent.OnRetry -> viewModel.retry()
             is SubscriptionEvent.OnGoToPage -> viewModel.goToPage(event.page)
         }
     }

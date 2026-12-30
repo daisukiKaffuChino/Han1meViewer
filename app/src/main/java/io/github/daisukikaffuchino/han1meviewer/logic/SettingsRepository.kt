@@ -64,6 +64,16 @@ object SettingsRepository : SettingsStore {
         return current.domainName
     }
     val homeUrl get() = if (current.useCustomMirrorSite && current.customMirrorSite.isNotBlank()) current.customMirrorSite else baseUrl
+    /**
+     * 用户实际配置的站点地址（未经 [baseUrl] 的路径裁剪或补斜杠派生），
+     * 用于站点域名 302 轮换时原样替换域名并保留自定义镜像路径。
+     */
+    val userConfiguredSiteUrl: String
+        get() = if (current.useCustomMirrorSite && current.customMirrorSite.isNotBlank()) {
+            current.customMirrorSite
+        } else {
+            current.domainName
+        }
     val useCustomMirrorSite get() = current.useCustomMirrorSite
     val customMirrorSite get() = current.customMirrorSite
     val appendCustomMirrorPath get() = current.appendCustomMirrorPath

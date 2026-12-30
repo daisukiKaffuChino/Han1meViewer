@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import android.provider.DocumentsContract
 import io.github.daisukikaffuchino.utils.LogUtil
 import androidx.core.content.edit
 import androidx.core.net.toUri
@@ -481,7 +482,7 @@ object SafFileManager {
                     // 加载元数据
                     val infoFile = folderDoc.findFile("info.json") ?: return@forEach
 
-                    context.contentResolver.openInputStream(infoFile.uri)?.use { input ->
+                    context.contentResolver.openInputStream(infoFile.uri)?.use readInfo@{ input ->
                         val json = input.bufferedReader().use { it.readText() }
                         val jsonObj =
                             kotlinx.serialization.json.Json.parseToJsonElement(json).jsonObject
@@ -491,14 +492,25 @@ object SafFileManager {
                         val addDate = System.currentTimeMillis()
                         val videoUrls = jsonObj["videoUrls"]?.jsonObject
 
-                        // 获取视频文件的 DocumentFile
-                        val videoFile = folderDoc.listFiles()
-                            .firstOrNull { file ->
-                                file.isFile && file.name?.substringAfterLast('.', "")
-                                    ?.lowercase() in VIDEO_EXTENSIONS
-                            }
-                        val pattern = """_(\d+P)\.mp4$""".toRegex()
-                        val quality = pattern.find(videoFile?.name.toString())?.groupValues?.get(1)
+                        // 获取视频文件的 DocumentFile（缺失或 0 字节时跳过，避免覆盖已有记录或插入坏记录）
+                        val files = folderDoc.listFiles()
+                        val videoFile = files.firstOrNull { file ->
+                            file.isFile &&
+                                file.name?.substringAfterLast('.', "")?.lowercase() in VIDEO_EXTENSIONS &&
+                                documentSize(context, file.uri) != 0L
+                        }
+                        if (videoFile == null) {
+                            LogUtil.w("ImportHanime", "跳过缺失或空视频文件目录: $videoCode")
+                            return@readInfo
+                        }
+                        // 文件名格式：{title}_{quality}.{suffix}，优先匹配 info.json 中记录的清晰度（兼容 4K 等）
+                        val videoName = videoFile.name
+                        val qualityFromInfo = videoUrls?.keys?.firstOrNull { quality ->
+                            videoName?.substringBeforeLast('.')?.endsWith("_$quality") == true
+                        }
+                        val pattern = """_(\d+P)\.[^.]+$""".toRegex(RegexOption.IGNORE_CASE)
+                        val quality = qualityFromInfo
+                            ?: pattern.find(videoName.orEmpty())?.groupValues?.get(1)
                             ?: "unknow"
                         val videoUrl = videoUrls?.get(quality)
                             ?.jsonObject
@@ -506,21 +518,21 @@ object SafFileManager {
                             ?.jsonPrimitive
                             ?.content
 
-                        // 获取封面文件的 DocumentFile
-                        val coverFile = folderDoc.listFiles()
-                            .firstOrNull { file ->
-                                file.isFile && file.name?.substringAfterLast('.', "")
-                                    ?.lowercase() in IMAGE_EXTENSIONS
-                            }
+                        // 复用已列出的目录文件获取封面，避免重复 SAF listFiles I/O
+                        val coverFile = files.firstOrNull { file ->
+                            file.isFile && file.name?.substringAfterLast('.', "")
+                                ?.lowercase() in IMAGE_EXTENSIONS
+                        }
 
-                        val videoUri = videoFile?.uri?.toString() ?: ""
+                        val videoUri = videoFile.uri.toString()
                         val coverUri = coverFile?.uri?.toString()
+                        val videoLength = videoFile.length()
                         val existing = dao.find(videoCode)
                         if (existing != null) {
                             val updated = existing.copy(
                                 videoUri = videoUri,
                                 coverUri = coverUri,
-                                //                               quality = quality
+                                length = existing.length.takeIf { it > 0L } ?: videoLength,
                             )
                             dao.update(updated)
                             LogUtil.d("ImportHanime", "已存在，更新 videoUri/coverUri: $videoCode")
@@ -534,8 +546,8 @@ object SafFileManager {
                                 videoUri = videoUri,
                                 quality = quality,
                                 videoUrl = videoUrl.toString(),
-                                length = 0L,
-                                downloadedLength = 0L,
+                                length = videoLength,
+                                downloadedLength = videoLength,
                                 state = DownloadState.Finished
                             )
                             dao.insert(entity)
@@ -547,6 +559,25 @@ object SafFileManager {
                 }
             }
     }
+
+    private fun documentSize(context: Context, uri: Uri): Long? =
+        try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(DocumentsContract.Document.COLUMN_SIZE),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst() && !cursor.isNull(0)) {
+                    cursor.getLong(0)
+                } else {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
 
     /**
      * 检查一个视频文件夹是否有效

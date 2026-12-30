@@ -652,6 +652,8 @@
     <string name="version_check_failed">\n⚠️ 版本檢查失敗</string>
     <string name="switch_site">切換網站</string>
     <string name="confirm_switch_site">確定要切換網站嗎？</string>
+    <string name="site_rotation_title">站點已更換域名</string>
+    <string name="site_rotation_message">檢測到目前站點已跳轉到新域名：\n%1$s\n\n是否更換？更換後將重啟應用，並需要重新登入。</string>
     <string name="disable_predictive_back_title">關閉預測性返回動畫</string>
     <string name="disable_predictive_back_summary">鬆手後再觸發返回，僅支援 Android 13 以上版本</string>
     <string name="play_trailer">播放預告片</string>

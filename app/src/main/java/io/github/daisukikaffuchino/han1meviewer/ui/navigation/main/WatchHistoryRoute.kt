@@ -31,6 +31,7 @@ fun WatchHistoryRouteScreen(
         onDeleteOnlineVideo = onlineViewModel::deleteItem,
         onRefreshOnline = onlineViewModel::refresh,
         onLoadMoreOnline = onlineViewModel::loadNextPage,
+        onRetryOnline = onlineViewModel::retry,
         onGoToPageOnline = onlineViewModel::goToPage,
     )
 }

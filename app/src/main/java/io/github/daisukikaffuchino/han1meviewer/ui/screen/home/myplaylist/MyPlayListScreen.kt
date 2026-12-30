@@ -110,6 +110,7 @@ fun PlaylistScreen(
                 viewModel.loadMyPlayList(forceReload = true)
             }
             PlaylistEvent.OnLoadMore -> viewModel.loadMyPlayList(viewModel.playlistPage + 1)
+            PlaylistEvent.OnRetry -> viewModel.retryPlaylists()
             is PlaylistEvent.OnGoToPage -> viewModel.goToPlaylistListPage(event.page)
             is PlaylistEvent.OnPlaylistClick -> {
                 viewModel.setShowSheet(true)

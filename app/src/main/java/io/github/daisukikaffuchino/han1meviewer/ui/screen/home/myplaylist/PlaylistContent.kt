@@ -58,14 +58,19 @@ fun PlaylistContent(
     val searchPagination = SettingsRepository.searchPagination
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(gridState, noMore, loadingMore, searchPagination) {
+    LaunchedEffect(gridState, noMore, loadingMore, rawState, searchPagination) {
         snapshotFlow {
             val layoutInfo = gridState.layoutInfo
             val totalItems = layoutInfo.totalItemsCount
             val lastVisibleItem = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             lastVisibleItem >= totalItems - 3 && uiState.playlists.isNotEmpty()
         }.collect { shouldLoad ->
-            if (!searchPagination && shouldLoad && !loadingMore && !noMore) {
+            if (!searchPagination &&
+                rawState !is UiState.Error &&
+                shouldLoad &&
+                !loadingMore &&
+                !noMore
+            ) {
                 onEvent(PlaylistEvent.OnLoadMore)
             }
         }
@@ -79,8 +84,8 @@ fun PlaylistContent(
         }
     ) { state ->
         PageContent(
-            isLoading = state is UiState.Loading,
-            isError = state is UiState.Error,
+            isLoading = state is UiState.Loading && uiState.playlists.isEmpty(),
+            isError = state is UiState.Error && uiState.playlists.isEmpty(),
             isEmpty = state is UiState.Success &&
                 state.data.playlists.isEmpty() && uiState.playlists.isEmpty(),
             onRetry = { onEvent(PlaylistEvent.OnRefresh) },
@@ -128,12 +133,17 @@ fun PlaylistContent(
                                 modifier = Modifier.padding(vertical = 4.dp),
                             )
                         } else {
+                            val footerState = when {
+                                rawState is UiState.Error -> PagedUiState.Error(rawState.throwable)
+                                uiState.noMorePlaylists -> PagedUiState.NoMoreData
+                                uiState.isLoadingMore -> PagedUiState.Loading
+                                else -> PagedUiState.Success(Unit)
+                            }
                             LoadMoreFooter(
-                                state = if (uiState.noMorePlaylists) PagedUiState.NoMoreData
-                                else if (uiState.isLoadingMore) PagedUiState.Loading
-                                else PagedUiState.Success(Unit),
-                                loadedPage = uiState.playlistPage - 1,
-                                isLoadingMore = uiState.isLoadingMore
+                                state = footerState,
+                                loadedPage = uiState.playlistPage.coerceAtLeast(1),
+                                isLoadingMore = uiState.isLoadingMore,
+                                onRetry = { onEvent(PlaylistEvent.OnRetry) },
                             )
                         }
                     }

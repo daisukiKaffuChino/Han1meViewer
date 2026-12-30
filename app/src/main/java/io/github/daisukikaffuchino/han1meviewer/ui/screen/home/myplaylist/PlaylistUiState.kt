@@ -38,6 +38,9 @@ sealed interface PlaylistEvent {
     /** 加载更多播放列表 */
     data object OnLoadMore : PlaylistEvent
 
+    /** 重试加载失败的播放列表分页 */
+    data object OnRetry : PlaylistEvent
+
     /** 跳到指定页 */
     data class OnGoToPage(val page: Int) : PlaylistEvent
 

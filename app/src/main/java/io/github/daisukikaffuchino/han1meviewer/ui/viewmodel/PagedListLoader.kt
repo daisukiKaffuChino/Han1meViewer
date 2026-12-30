@@ -139,10 +139,20 @@ class PagedListLoader<P : Any, I>(
     val isLoadingMore: StateFlow<Boolean> = _state.mapState(PagedListState<P, I>::isLoadingMore)
     val hasMore: StateFlow<Boolean> = _state.mapState(PagedListState<P, I>::hasMore)
 
+    private data class SavedLoadRequest<P : Any>(
+        val page: Int,
+        val replace: Boolean,
+        val clearBeforeLoad: Boolean,
+        val emitLoadingOnReplace: Boolean,
+        val emitLoadingOnAppend: Boolean,
+        val fetch: suspend () -> Flow<PagedUiState<P>>,
+    )
+
     private var activeJob: Job? = null
     private var requestToken = 0L
     private var inFlight = false
     private var lastSuccessPayload: P? = null
+    private var lastRequest: SavedLoadRequest<P>? = null
 
     val isLoading: Boolean
         get() = inFlight
@@ -167,6 +177,15 @@ class PagedListLoader<P : Any, I>(
         fetch: suspend () -> Flow<PagedUiState<P>>,
     ) {
         if (ignoreIfBusy && inFlight) return
+
+        lastRequest = SavedLoadRequest(
+            page = page,
+            replace = replace,
+            clearBeforeLoad = clearBeforeLoad,
+            emitLoadingOnReplace = emitLoadingOnReplace,
+            emitLoadingOnAppend = emitLoadingOnAppend,
+            fetch = fetch,
+        )
 
         activeJob?.cancel()
         val token = ++requestToken
@@ -361,6 +380,22 @@ class PagedListLoader<P : Any, I>(
         )
     }
 
+    /** 重试最近一次分页请求（刷新、加载更多或跳页均按原参数重发）。 */
+    fun retry(): Boolean {
+        if (inFlight) return false
+        val request = lastRequest ?: return false
+        loadPage(
+            page = request.page,
+            replace = request.replace,
+            clearBeforeLoad = request.clearBeforeLoad,
+            ignoreIfBusy = true,
+            emitLoadingOnReplace = request.emitLoadingOnReplace,
+            emitLoadingOnAppend = request.emitLoadingOnAppend,
+            fetch = request.fetch,
+        )
+        return true
+    }
+
     /** 跳页并替换当前内容。 */
     fun goToPage(
         page: Int,
@@ -407,6 +442,7 @@ class PagedListLoader<P : Any, I>(
         activeJob = null
         inFlight = false
         lastSuccessPayload = null
+        lastRequest = null
         _state.value = PagedListState(uiState = uiState)
     }
 

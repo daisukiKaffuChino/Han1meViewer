@@ -65,7 +65,13 @@ fun String.toVideoCode() = videoUrlRegex.find(this)?.groupValues?.get(1)
 suspend fun logout() {
     SettingsRepository.update { it.copy(isAlreadyLogin = false, loginCookie = EMPTY_STRING, savedUserId = EMPTY_STRING) }
     HCookieJar.cookieMap.clear()
-    CookieManager.getInstance().removeAllCookies(null)
+    try {
+        CookieManager.getInstance().apply {
+            removeAllCookies(null)
+            flush()
+        }
+    } catch (_: Throwable) {
+    }
 }
 
 suspend fun login(cookies: String) =

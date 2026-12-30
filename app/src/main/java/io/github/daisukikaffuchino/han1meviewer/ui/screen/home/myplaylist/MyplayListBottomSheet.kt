@@ -57,6 +57,7 @@ import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeInfo
 import io.github.daisukikaffuchino.han1meviewer.logic.state.PagedUiState
 import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
 import io.github.daisukikaffuchino.han1meviewer.ui.component.ConfirmDialog
+import io.github.daisukikaffuchino.han1meviewer.ui.component.LoadMoreFooter
 import io.github.daisukikaffuchino.han1meviewer.ui.component.PaginationPager
 import io.github.daisukikaffuchino.han1meviewer.ui.component.VideoCardItem
 import io.github.daisukikaffuchino.han1meviewer.ui.component.appbar.HanimeTopAppBar
@@ -371,22 +372,6 @@ private fun PlaylistSheetContent(
                     }
                 }
 
-                item(span = { GridItemSpan(columns) }) {
-                    if (playlistState is PagedUiState.Loading &&
-                        viewModel.currentPage > 1 &&
-                        !searchPagination
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator()
-                        }
-                    }
-                }
-
                 if (playlist.isNotEmpty()) {
                     item(span = { GridItemSpan(columns) }) {
                         if (searchPagination) {
@@ -399,23 +384,13 @@ private fun PlaylistSheetContent(
                                 },
                                 modifier = Modifier.padding(vertical = 4.dp),
                             )
-                        } else if (playlistState is PagedUiState.NoMoreData) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    stringResource(
-                                        R.string.load_complete_with_pages,
-                                        viewModel.currentPage - 1
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                )
-                            }
+                        } else {
+                            LoadMoreFooter(
+                                state = playlistState,
+                                loadedPage = (viewModel.currentPage - 1).coerceAtLeast(1),
+                                isLoadingMore = playlistState is PagedUiState.Loading && viewModel.currentPage > 1,
+                                onRetry = { viewModel.retryPlaylistItems(listCode) },
+                            )
                         }
                     }
                 }

@@ -48,9 +48,9 @@ fun FavVideoRouteScreen(
             fav.favVideoPage = 2
         },
         onLoadMore = {
-            val page = fav.favVideoPage
-            fav.getMyFavVideoItems(SettingsRepository.savedUserId, page)
+            val page = (loadedPageCount + 1).coerceAtLeast(1)
             fav.favVideoPage = page + 1
+            fav.getMyFavVideoItems(SettingsRepository.savedUserId, page)
         },
         onGoToPage = { page ->
             fav.clearMyListItems()
@@ -98,9 +98,9 @@ fun WatchLaterRouteScreen(
             wl.watchLaterPage = 2
         },
         onLoadMore = {
-            val page = wl.watchLaterPage
-            wl.getMyWatchLaterItems(page)
+            val page = (loadedPageCount + 1).coerceAtLeast(1)
             wl.watchLaterPage = page + 1
+            wl.getMyWatchLaterItems(page)
         },
         onGoToPage = { page ->
             wl.clearMyListItems()

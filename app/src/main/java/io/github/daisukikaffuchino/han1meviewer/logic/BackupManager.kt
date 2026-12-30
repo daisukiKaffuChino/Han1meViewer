@@ -3,6 +3,7 @@ package io.github.daisukikaffuchino.han1meviewer.logic
 import android.content.Context
 import android.net.Uri
 import androidx.glance.appwidget.updateAll
+import androidx.room.withTransaction
 import io.github.daisukikaffuchino.han1meviewer.BuildConfig
 import io.github.daisukikaffuchino.han1meviewer.HanimeApplication
 import io.github.daisukikaffuchino.han1meviewer.logic.datastore.DataStoreManager
@@ -85,23 +86,26 @@ object BackupManager {
         } ?: error("Unable to open backup file")
 
         backup.hKeyframes?.let { hKeyframes ->
-            MiscellanyDatabase.instance.hKeyframeDao.apply {
-                deleteAll()
-                insertAll(hKeyframes)
+            val db = MiscellanyDatabase.instance
+            db.withTransaction {
+                db.hKeyframeDao.deleteAll()
+                db.hKeyframeDao.insertAll(hKeyframes)
             }
         }
 
         backup.checkInRecords?.let { checkInRecords ->
-            CheckInRecordDatabase.getDatabase(context).checkInDao().apply {
-                deleteAll()
-                insertAll(checkInRecords)
+            val db = CheckInRecordDatabase.getDatabase(context)
+            db.withTransaction {
+                db.checkInDao().deleteAll()
+                db.checkInDao().insertAll(checkInRecords)
             }
         }
 
         backup.watchHistories?.let { watchHistories ->
-            HistoryDatabase.instance.watchHistory.apply {
-                deleteAll()
-                insertAll(watchHistories)
+            val db = HistoryDatabase.instance
+            db.withTransaction {
+                db.watchHistory.deleteAll()
+                db.watchHistory.insertAll(watchHistories)
             }
         }
 
@@ -125,16 +129,17 @@ object BackupManager {
                 crossRef.videoId in downloadIds && crossRef.categoryId in categoryIds
             }
 
-            DownloadDatabase.instance.apply {
-                downloadCategoryDao.deleteAllCrossRefs()
-                hanimeDownloadDao.deleteAll()
-                downloadCategoryDao.deleteAllCategories()
-                downloadGroupDao.deleteAll()
-                downloadGroupDao.insertAll(downloadGroups)
-                downloadGroupDao.insertDefaultGroup()
-                downloadCategoryDao.insertAllCategories(downloadCategories)
-                hanimeDownloadDao.insertAll(downloads)
-                downloadCategoryDao.insertAllCrossRefs(crossRefs)
+            val db = DownloadDatabase.instance
+            db.withTransaction {
+                db.downloadCategoryDao.deleteAllCrossRefs()
+                db.hanimeDownloadDao.deleteAll()
+                db.downloadCategoryDao.deleteAllCategories()
+                db.downloadGroupDao.deleteAll()
+                db.downloadGroupDao.insertAll(downloadGroups)
+                db.downloadGroupDao.insertDefaultGroup()
+                db.downloadCategoryDao.insertAllCategories(downloadCategories)
+                db.hanimeDownloadDao.insertAll(downloads)
+                db.downloadCategoryDao.insertAllCrossRefs(crossRefs)
             }
         }
 

@@ -126,6 +126,7 @@ fun WatchHistoryTabScreen(
     onRefreshOnline: (OnlineWatchHistorySort) -> Unit,
     onLoadMoreOnline: () -> Unit,
     onGoToPageOnline: (Int) -> Unit,
+    onRetryOnline: () -> Unit = onLoadMoreOnline,
 ) {
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { 2 })
@@ -214,6 +215,7 @@ fun WatchHistoryTabScreen(
                         onDeleteVideo = onDeleteOnlineVideo,
                         onRefresh = onRefreshOnline,
                         onLoadMore = onLoadMoreOnline,
+                        onRetryLoadMore = onRetryOnline,
                         onGoToPage = onGoToPageOnline,
                     )
                 }
@@ -335,6 +337,7 @@ private fun OnlineWatchHistoryScreen(
     onDeleteVideo: (HanimeInfo) -> Unit,
     onRefresh: (OnlineWatchHistorySort) -> Unit,
     onLoadMore: () -> Unit,
+    onRetryLoadMore: () -> Unit,
     onGoToPage: (Int) -> Unit,
 ) {
     val gridState = rememberLazyGridState()
@@ -459,6 +462,7 @@ private fun OnlineWatchHistoryScreen(
                     snackbarHostState = snackbarHostState,
                     onOpenVideo = onOpenVideo,
                     onDeleteVideo = { pendingDelete = it },
+                    onRetryLoadMore = onRetryLoadMore,
                     totalPages = totalPages,
                     onGoToPage = onGoToPage,
                 )
@@ -512,6 +516,7 @@ private fun OnlineWatchHistoryGrid(
     snackbarHostState: androidx.compose.material3.SnackbarHostState,
     onOpenVideo: (HanimeInfo) -> Unit,
     onDeleteVideo: (HanimeInfo) -> Unit,
+    onRetryLoadMore: () -> Unit,
     totalPages: Int,
     onGoToPage: (Int) -> Unit,
 ) {
@@ -575,6 +580,7 @@ private fun OnlineWatchHistoryGrid(
                             state = state,
                             loadedPage = loadedPageCount,
                             isLoadingMore = isLoadingMore,
+                            onRetry = onRetryLoadMore,
                         )
                     }
                 }

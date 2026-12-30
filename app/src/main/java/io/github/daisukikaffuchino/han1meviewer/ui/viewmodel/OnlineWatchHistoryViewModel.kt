@@ -78,6 +78,14 @@ class OnlineWatchHistoryViewModel : ViewModel() {
         }
     }
 
+    fun retry() {
+        if (loader.isLoading) return
+        if (requireLoggedInUserId() == null) return
+        if (!loader.retry()) {
+            loadNextPage()
+        }
+    }
+
     fun goToPage(page: Int) {
         if (loader.isLoading) return
         val userId = requireLoggedInUserId() ?: return

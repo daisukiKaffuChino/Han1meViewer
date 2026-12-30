@@ -100,6 +100,7 @@ class MyPlayListViewModel : ViewModel(), PlaylistController {
             selectedListTitle = listInfo?.second ?: "",
             isLoadingMore = paged.isLoadingMore,
             noMorePlaylists = !paged.hasMore,
+            playlistPage = paged.loadedPage.coerceAtLeast(1),
             totalPages = paged.totalPages,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PlaylistUiState())
@@ -152,6 +153,12 @@ class MyPlayListViewModel : ViewModel(), PlaylistController {
         )
     }
 
+    override fun retryPlaylists() {
+        if (!playlistsLoader.retry()) {
+            loadMyPlayList(playlistPage + 1)
+        }
+    }
+
     override fun goToPlaylistListPage(page: Int) {
         playlistPage = page
         loadMyPlayList(page, forceReload = true)
@@ -175,6 +182,12 @@ class MyPlayListViewModel : ViewModel(), PlaylistController {
             emitLoadingOnAppend = true,
             fetch = { MyListRepository.getMyPlayListItems(page, listCode) },
         )
+    }
+
+    override fun retryPlaylistItems(listCode: String) {
+        if (!playlistItemsLoader.retry()) {
+            getPlaylistItems(currentPage, listCode)
+        }
     }
 
     override fun goToPlaylistPage(page: Int, listCode: String) {

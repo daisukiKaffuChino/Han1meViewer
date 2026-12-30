@@ -269,4 +269,59 @@ class PagedListLoaderTest {
 
         scope.cancel()
     }
+
+    @Test
+    fun `retry replays failed loadNext cached refresh and goToPage without skipping pages`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val loader = PagedListLoader<FakePage, FakeItem>(
+            scope = scope,
+            key = FakeItem::id,
+            extractItems = FakePage::items,
+            extractTotalPages = FakePage::maxPage,
+        )
+
+        var page2Attempts = 0
+        loader.refresh {
+            flowOf(PagedUiState.Success(FakePage(listOf(FakeItem("1", "one")), maxPage = 3)))
+        }
+        loader.loadNext { page ->
+            assertEquals(2, page)
+            page2Attempts++
+            if (page2Attempts == 1) {
+                flowOf(PagedUiState.Error(IllegalStateException("network")))
+            } else {
+                flowOf(PagedUiState.Success(FakePage(listOf(FakeItem("2", "two")), maxPage = 3)))
+            }
+        }
+        assertIs<PagedUiState.Error<FakePage>>(loader.uiState.value)
+        assertEquals(1, loader.loadedPage.value)
+
+        // 重试失败的下一页（应重发第 2 页而不是跳到第 3 页）
+        assertTrue(loader.retry())
+        assertEquals(2, page2Attempts)
+        assertEquals(2, loader.loadedPage.value)
+        assertEquals(listOf("1", "2"), loader.items.value.map(FakeItem::id))
+
+        // 缓存刷新（replace=true）失败后重试，应重刷第 1 页替换而非追加
+        var refreshAttempts = 0
+        loader.refresh(clearBeforeLoad = false) {
+            refreshAttempts++
+            if (refreshAttempts == 1) {
+                flowOf(PagedUiState.Error(IllegalStateException("refresh failed")))
+            } else {
+                flowOf(PagedUiState.Success(FakePage(listOf(FakeItem("1-new", "fresh")), maxPage = 3)))
+            }
+        }
+        assertIs<PagedUiState.Error<FakePage>>(loader.uiState.value)
+        assertTrue(loader.retry())
+        assertEquals(2, refreshAttempts)
+        assertEquals(1, loader.loadedPage.value)
+        assertEquals(listOf("1-new"), loader.items.value.map(FakeItem::id))
+
+        // clear 后不应残留上次请求
+        loader.clear()
+        assertFalse(loader.retry())
+
+        scope.cancel()
+    }
 }

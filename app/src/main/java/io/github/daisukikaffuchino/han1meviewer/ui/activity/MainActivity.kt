@@ -25,6 +25,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import io.github.daisukikaffuchino.han1meviewer.BuildConfig
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
+import io.github.daisukikaffuchino.han1meviewer.logic.network.SiteRotationMonitor
 import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.logout
 import io.github.daisukikaffuchino.han1meviewer.ui.bridge.VideoPageHost
@@ -54,6 +55,7 @@ class MainActivity : BaseActivity() {
     private val keepScreenOnOwners = linkedSetOf<Any>()
     private var showSiteSwitchConfirm by mutableStateOf(false)
     private var logoutDialogCloseCurrentPage by mutableStateOf<Boolean?>(null)
+    private var rotatedSite by mutableStateOf<String?>(null)
 
     companion object {
         const val ACTION_TOGGLE_PLAY = "io.github.daisukikaffuchino.han1meviewer.ACTION_TOGGLE_PLAY"
@@ -82,11 +84,14 @@ class MainActivity : BaseActivity() {
                 onOpenAccount = { mainBackStack.add(AccountRoute) },
                 showSiteSwitchConfirm = showSiteSwitchConfirm,
                 logoutDialogCloseCurrentPage = logoutDialogCloseCurrentPage,
+                rotatedSite = rotatedSite,
                 onLogoutClick = { showLogoutConfirmDialog() },
                 onRequireLogin = { openLogin() },
                 onSwitchSiteClick = { showSiteSwitchConfirm = true },
                 onDismissSiteSwitch = { showSiteSwitchConfirm = false },
                 onSelectSite = ::switchSite,
+                onDismissSiteRotation = ::dismissSiteRotation,
+                onConfirmSiteRotation = ::confirmSiteRotation,
                 onDismissLogout = { logoutDialogCloseCurrentPage = null },
                 onConfirmLogout = ::confirmLogout,
                 onOpenClipboardVideo = ::showVideoDetailFragment,
@@ -103,6 +108,7 @@ class MainActivity : BaseActivity() {
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        observeSiteRotation()
         val useLock = SettingsRepository.current.useLockScreen
 
         if (useLock && isDeviceSecureCompat(this)) {
@@ -221,6 +227,39 @@ class MainActivity : BaseActivity() {
                     useCustomMirrorSite = false,
                 )
             }
+            delay(500)
+            ActivityManager.restart(killProcess = true)
+        }
+    }
+
+    /** 站点域名探测轮换，部分站点会 302 跳转到最新的域名 */
+    private fun observeSiteRotation() {
+        lifecycleScope.launch {
+            SiteRotationMonitor.proposedSite.collect { rotatedSite = it }
+        }
+    }
+
+    private fun dismissSiteRotation() = SiteRotationMonitor.dismiss()
+
+    /**
+     * 确认更换到轮换后的新域名：写入设置并登出（登录态绑在旧域名的 Cookie 上，换域名后无法延续），
+     * 再重启进程让新地址生效。须等设置落盘后再重启，否则新域名可能来不及保存。
+     */
+    private fun confirmSiteRotation() {
+        val newSite = rotatedSite ?: return
+        SiteRotationMonitor.dismiss()
+        lifecycleScope.launch {
+            SettingsRepository.update { settings ->
+                if (settings.useCustomMirrorSite) {
+                    settings.copy(customMirrorSite = newSite)
+                } else {
+                    settings.copy(
+                        domainName = newSite,
+                        selectedBaseUrl = newSite,
+                    )
+                }
+            }
+            logout()
             delay(500)
             ActivityManager.restart(killProcess = true)
         }

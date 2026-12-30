@@ -187,6 +187,10 @@ class SearchViewModel(
         )
     }
 
+    fun retrySearch() {
+        searchLoader.retry()
+    }
+
     fun insertSearchHistory(history: SearchHistoryEntity) {
         viewModelScope.launch(Dispatchers.IO) {
             DatabaseRepo.SearchHistory.insert(history)

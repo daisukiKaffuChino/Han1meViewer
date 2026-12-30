@@ -97,6 +97,7 @@ import io.github.daisukikaffuchino.han1meviewer.logic.model.SearchOption
 import io.github.daisukikaffuchino.han1meviewer.logic.state.PagedUiState
 import io.github.daisukikaffuchino.han1meviewer.ui.component.FilledIconButton
 import io.github.daisukikaffuchino.han1meviewer.ui.component.IconButton
+import io.github.daisukikaffuchino.han1meviewer.ui.component.LoadMoreFooter
 import io.github.daisukikaffuchino.han1meviewer.ui.component.PaginationPager
 import io.github.daisukikaffuchino.han1meviewer.ui.component.VideoCardItem
 import io.github.daisukikaffuchino.han1meviewer.ui.component.content.EmptyContent
@@ -415,8 +416,11 @@ fun SearchScreen(
                             showPlayedIndicator,
                             onOpenVideo,
                             { viewModel.page++; executeSearch() },
-                            !searchPagination && searchState !is PagedUiState.NoMoreData,
+                            !searchPagination &&
+                                searchState !is PagedUiState.NoMoreData &&
+                                searchState !is PagedUiState.Error,
                             gridState,
+                            onRetryLoadMore = { viewModel.retrySearch() },
                             pagination = if (searchPagination) {
                                 SearchPagination(
                                     currentPage = currentPage,
@@ -659,6 +663,7 @@ fun SearchResultsGrid(
     onVideoClick: (String) -> Unit,
     onLoadMore: () -> Unit,
     canLoadMore: Boolean, gridState: LazyGridState, modifier: Modifier = Modifier,
+    onRetryLoadMore: (() -> Unit)? = null,
     pagination: SearchPagination? = null,
 ) {
     var isLoadingMore by remember { mutableStateOf(false) }
@@ -706,18 +711,6 @@ fun SearchResultsGrid(
                     onLongClickVideosItem = { _, _ -> }
                 )
             }
-            if (canLoadMore && state is PagedUiState.Loading) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                    }
-                }
-            }
             if (pagination != null) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     PaginationPager(
@@ -725,6 +718,17 @@ fun SearchResultsGrid(
                         totalPages = pagination.totalPages,
                         onPageSelected = pagination.onPageSelected,
                         modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                }
+            } else if (state is PagedUiState.Loading ||
+                state is PagedUiState.Error ||
+                state is PagedUiState.NoMoreData
+            ) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    LoadMoreFooter(
+                        state = state,
+                        isLoadingMore = isLoadingMore,
+                        onRetry = onRetryLoadMore,
                     )
                 }
             }

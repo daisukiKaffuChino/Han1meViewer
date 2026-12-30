@@ -230,6 +230,7 @@ fun VideoGridScreen(
                         pendingRefresh = true
                         onGoToPage(page)
                     },
+                    onRetryLoadMore = onLoadMore,
                 )
             }
         }

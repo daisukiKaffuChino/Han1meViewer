@@ -32,11 +32,13 @@ interface PlaylistController {
     val playlistTotalPages: StateFlow<Int>
 
     fun loadMyPlayList(page: Int = 1, forceReload: Boolean = false)
+    fun retryPlaylists() = loadMyPlayList(playlistPage + 1)
     fun goToPlaylistListPage(page: Int)
     fun setShowSheet(value: Boolean)
     fun setListInfo(code: String, title: String)
     fun clearCurrentList()
     fun getPlaylistItems(page: Int = 1, listCode: String, refresh: Boolean = false)
+    fun retryPlaylistItems(listCode: String) = getPlaylistItems(currentPage, listCode)
     fun goToPlaylistPage(page: Int, listCode: String)
     fun getPlaylistSheetScrollState(listCode: String): PlaylistSheetScrollState
     fun updatePlaylistSheetScrollState(

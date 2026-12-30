@@ -97,12 +97,14 @@ fun SubscriptionContent(
     val searchPagination = SettingsRepository.searchPagination
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(gridState, uiState.videos.size, searchPagination) {
+    LaunchedEffect(gridState, uiState.videos.size, uiState.error, uiState.isLoadingMore, searchPagination) {
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo }
             .map { it.lastOrNull()?.index }
             .distinctUntilChanged()
             .collect { lastVisibleIndex ->
                 if (!searchPagination &&
+                    uiState.error == null &&
+                    !uiState.isLoadingMore &&
                     lastVisibleIndex != null &&
                     lastVisibleIndex >= uiState.videos.size - 4 &&
                     uiState.videos.size >= uiState.currentPage * pageSize &&
@@ -185,10 +187,16 @@ fun SubscriptionContent(
                             modifier = Modifier.padding(vertical = 4.dp),
                         )
                     } else {
+                        val footerState = when {
+                            uiState.error != null -> PagedUiState.Error(uiState.error)
+                            !uiState.hasMore -> PagedUiState.NoMoreData
+                            else -> PagedUiState.Success(emptyList<String>())
+                        }
                         LoadMoreFooter(
-                            state = PagedUiState.Success(emptyList<String>()),
-                            isLoadingMore = uiState.canLoadMore,
-                            loadedPage = uiState.currentPage
+                            state = footerState,
+                            isLoadingMore = uiState.isLoadingMore,
+                            loadedPage = uiState.currentPage,
+                            onRetry = { onEvent(SubscriptionEvent.OnRetry) },
                         )
                     }
                 }

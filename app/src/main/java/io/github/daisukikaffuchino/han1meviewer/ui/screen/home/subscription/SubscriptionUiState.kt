@@ -18,6 +18,8 @@ data class SubscriptionUiState(
     val artists: List<SubscriptionItem> = emptyList(),
     val videos: List<SubscriptionVideosItem> = emptyList(),
     val isRefreshing: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val hasMore: Boolean = true,
     val canLoadMore: Boolean = false,
     val currentPage: Int = 1,
     val maxPage: Int = 1,
@@ -46,6 +48,9 @@ sealed interface SubscriptionEvent {
 
     /** 加载更多 */
     data object OnLoadMore : SubscriptionEvent
+
+    /** 重试加载失败的分页请求 */
+    data object OnRetry : SubscriptionEvent
 
     /** 跳到指定页 */
     data class OnGoToPage(val page: Int) : SubscriptionEvent

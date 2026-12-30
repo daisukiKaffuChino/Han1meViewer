@@ -42,6 +42,7 @@ fun VideoGridContent(
     onDeleteItem: (HanimeInfo) -> Unit,
     onGoToPage: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onRetryLoadMore: (() -> Unit)? = null,
 ) {
     val videoColumns = rememberVideoGridColumns()
     val scope = rememberCoroutineScope()
@@ -79,7 +80,8 @@ fun VideoGridContent(
                     LoadMoreFooter(
                         state = uiState.state,
                         loadedPage = uiState.loadedPageCount,
-                        isLoadingMore = uiState.isLoadingMore
+                        isLoadingMore = uiState.isLoadingMore,
+                        onRetry = onRetryLoadMore,
                     )
                 }
             }

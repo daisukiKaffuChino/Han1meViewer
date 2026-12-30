@@ -47,6 +47,8 @@ class MySubscriptionsViewModel : ViewModel() {
         loader.uiState.mapState(PagedUiState<MySubscriptions>::toUiState)
 
     val loadedPage: StateFlow<Int> = loader.loadedPage.mapState { it.coerceAtLeast(1) }
+    val isLoadingMore: StateFlow<Boolean> = loader.isLoadingMore
+    val hasMore: StateFlow<Boolean> = loader.hasMore
 
     fun reset() {
         loader.clear()
@@ -72,6 +74,13 @@ class MySubscriptionsViewModel : ViewModel() {
     }
 
     fun canLoadMore(): Boolean = loader.state.value.hasMore && !loader.isLoading
+
+    fun retry() {
+        if (loader.isLoading) return
+        if (!loader.retry()) {
+            loadMySubscriptions()
+        }
+    }
 
     fun goToPage(page: Int) {
         if (loader.isLoading) return

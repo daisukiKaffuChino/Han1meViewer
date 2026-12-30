@@ -1,12 +1,15 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.component
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,12 +21,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.logic.state.PagedUiState
+import io.github.daisukikaffuchino.utils.VibrationUtil
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import kotlinx.coroutines.delay
@@ -44,7 +51,9 @@ fun LoadMoreFooter(
     textColor: Color = MaterialTheme.colorScheme.onSurface,
     loadedPage: Int? = null,
     isLoadingMore: Boolean = false,
+    onRetry: (() -> Unit)? = null,
 ) {
+    val view = LocalView.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -82,11 +91,36 @@ fun LoadMoreFooter(
             state is PagedUiState.Success<*> -> {}
 
             state is PagedUiState.Error -> {
-                Text(
-                    text = stringResource(R.string.load_failed_retry),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                val retryModifier = if (onRetry != null) {
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            VibrationUtil.performHapticFeedback(view)
+                            onRetry()
+                        }
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                } else {
+                    Modifier
+                }
+                Row(
+                    modifier = retryModifier,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (onRetry != null) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_refresh),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.load_failed_retry),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
         }
     }

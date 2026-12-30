@@ -109,6 +109,7 @@ object ServiceCreator {
             .addInterceptor(MediaCdnRefererInterceptor())
             .addInterceptor(UrlLoggingInterceptor())
             .addInterceptor(CloudflareInterceptor(applicationContext))
+            .addInterceptor(SiteRotationMonitor)
             .cache(cache)
             .cookieJar(HCookieJar())
             .proxySelector(HProxySelector())
