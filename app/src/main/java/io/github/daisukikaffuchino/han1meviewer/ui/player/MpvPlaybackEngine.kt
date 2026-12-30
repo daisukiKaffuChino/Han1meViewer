@@ -58,6 +58,9 @@ class MpvPlaybackEngine(
     private var lastLoadedRequest: PlaybackRequest? = null
     private var pendingPath: String? = null
     private var pendingRequest: PlaybackRequest? = null
+    @Volatile
+    private var sourceIsLocal = false
+    private var prepareFailureReason: PlayerErrorReason? = null
     private var surfaceWidth = 0
     private var surfaceHeight = 0
     private var isLooping = false
@@ -214,13 +217,28 @@ class MpvPlaybackEngine(
         isLooping = request.looping
         corePaused = !request.playWhenReady
 
-        val path = prepareUri(request.uri.toUri())
-        if (path == null) {
+        if (request.uri.isBlank()) {
             mutableState.value = mutableState.value.copy(
                 phase = PlaybackPhase.Error,
                 isPlaying = false,
                 isBuffering = false,
-                errorMessage = "Unable to open media URI",
+                errorMessage = "Empty media URI",
+                errorReason = PlayerErrorReason.SOURCE_UNAVAILABLE,
+            )
+            return
+        }
+
+        val uri = request.uri.toUri()
+        sourceIsLocal = request.uri.isLocalMediaSource()
+        val path = prepareUri(uri)
+        if (path == null) {
+            val reason = prepareFailureReason ?: PlayerErrorReason.SOURCE_UNAVAILABLE
+            mutableState.value = mutableState.value.copy(
+                phase = PlaybackPhase.Error,
+                isPlaying = false,
+                isBuffering = false,
+                errorMessage = "Unable to open media URI ($reason)",
+                errorReason = reason,
             )
             return
         }
@@ -231,6 +249,7 @@ class MpvPlaybackEngine(
             isBuffering = true,
             playbackSpeed = requestSpeed,
             errorMessage = null,
+            errorReason = null,
             videoWidth = 0,
             videoHeight = 0,
             hasRenderedFirstFrame = false,
@@ -509,6 +528,7 @@ class MpvPlaybackEngine(
                     isPlaying = false,
                     isBuffering = true,
                     errorMessage = null,
+                    errorReason = null,
                 )
             }
 
@@ -525,6 +545,7 @@ class MpvPlaybackEngine(
                     isPlaying = !corePaused,
                     isBuffering = pausedForCache,
                     errorMessage = null,
+                    errorReason = null,
                 )
                 publishProgressSnapshot()
             }
@@ -550,6 +571,7 @@ class MpvPlaybackEngine(
                             isPlaying = false,
                             isBuffering = false,
                             errorMessage = "Failed to load media stream",
+                            errorReason = if (sourceIsLocal) PlayerErrorReason.FILE_CORRUPTED else PlayerErrorReason.NETWORK,
                         )
                     }
 
@@ -567,6 +589,13 @@ class MpvPlaybackEngine(
                             isPlaying = false,
                             isBuffering = false,
                             errorMessage = if (reachedEnd) null else "Playback failed before reaching end of file",
+                            errorReason = if (reachedEnd) {
+                                null
+                            } else if (sourceIsLocal) {
+                                PlayerErrorReason.FILE_CORRUPTED
+                            } else {
+                                PlayerErrorReason.NETWORK
+                            },
                         )
                     }
 
@@ -662,6 +691,7 @@ class MpvPlaybackEngine(
                             isPlaying = false,
                             isBuffering = false,
                             errorMessage = "Playback stalled",
+                            errorReason = if (sourceIsLocal) PlayerErrorReason.FILE_CORRUPTED else PlayerErrorReason.NETWORK,
                         )
                         break
                     }
@@ -689,6 +719,7 @@ class MpvPlaybackEngine(
                     isPlaying = false,
                     isBuffering = false,
                     errorMessage = "Prepare timeout",
+                    errorReason = PlayerErrorReason.TIMEOUT,
                 )
             }
         }
@@ -719,17 +750,37 @@ class MpvPlaybackEngine(
     }
 
     private fun prepareUri(uri: Uri): String? {
+        prepareFailureReason = null
         return when (uri.scheme) {
             "http", "https" -> uri.toString()
             "file", "content" -> {
                 closeCurrentFile()
-                currentPfd = runCatching {
-                    appContext.contentResolver.openFileDescriptor(uri, "r")
-                }.getOrNull() ?: return null
-                detachedFd = currentPfd?.detachFd()
-                detachedFd?.let { "fd://$it" }
+                try {
+                    currentPfd = appContext.contentResolver.openFileDescriptor(uri, "r")
+                    if (currentPfd == null) {
+                        prepareFailureReason = PlayerErrorReason.FILE_NOT_FOUND
+                        return null
+                    }
+                    detachedFd = currentPfd?.detachFd()
+                    detachedFd?.let { "fd://$it" } ?: run {
+                        prepareFailureReason = PlayerErrorReason.FILE_NOT_FOUND
+                        null
+                    }
+                } catch (e: SecurityException) {
+                    LogUtil.e(TAG, "No permission to open local file: $uri", e)
+                    prepareFailureReason = PlayerErrorReason.PERMISSION_DENIED
+                    null
+                } catch (e: Exception) {
+                    LogUtil.e(TAG, "Failed to open local file: $uri", e)
+                    prepareFailureReason = PlayerErrorReason.FILE_NOT_FOUND
+                    null
+                }
             }
-            else -> null
+            else -> {
+                LogUtil.e(TAG, "Unsupported URI scheme: ${uri.scheme}")
+                prepareFailureReason = PlayerErrorReason.SOURCE_UNAVAILABLE
+                null
+            }
         }
     }
 

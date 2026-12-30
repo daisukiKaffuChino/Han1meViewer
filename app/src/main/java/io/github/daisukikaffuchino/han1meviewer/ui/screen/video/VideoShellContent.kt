@@ -55,6 +55,7 @@ import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeInfo
 import io.github.daisukikaffuchino.han1meviewer.ui.player.PlaybackEngine
 import io.github.daisukikaffuchino.han1meviewer.ui.player.PlaybackProgress
 import io.github.daisukikaffuchino.han1meviewer.ui.player.PlaybackQuality
+import io.github.daisukikaffuchino.han1meviewer.ui.player.PlayerErrorReason
 import io.github.daisukikaffuchino.utils.VibrationUtil
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
@@ -85,6 +86,7 @@ private data class VideoPlayerSlotProps(
     val showPoster: Boolean,
     val showLoading: Boolean,
     val showRetry: Boolean,
+    val errorReason: PlayerErrorReason?,
     val showResumeButton: Boolean,
     val onPlayClick: () -> Unit,
     val onLoopToggle: () -> Unit,
@@ -148,6 +150,7 @@ fun VideoShellContent(
     showPoster: Boolean,
     showLoading: Boolean,
     showRetry: Boolean,
+    errorReason: PlayerErrorReason? = null,
     showResumeButton: Boolean,
     onPlayClick: () -> Unit,
     onLoopToggle: () -> Unit,
@@ -218,6 +221,7 @@ fun VideoShellContent(
             showPoster = showPoster,
             showLoading = showLoading,
             showRetry = showRetry,
+            errorReason = errorReason,
             showResumeButton = showResumeButton,
             onPlayClick = onPlayClick,
             onLoopToggle = onLoopToggle,
@@ -294,6 +298,7 @@ fun VideoShellContent(
                 showControls = !p.isInPipMode,
                 showLoading = p.showLoading,
                 showRetry = p.showRetry,
+                errorReason = p.errorReason,
                 showResumeButton = p.showResumeButton,
                 onPlayClick = p.onPlayClick,
                 onLoopToggle = p.onLoopToggle,

@@ -33,6 +33,7 @@ class SystemPlaybackEngine(
     private var mediaPlayer: MediaPlayer? = null
     private var currentSurface: Surface? = null
     private var pendingRequest: PlaybackRequest? = null
+    private var sourceIsLocal = false
     private var released = false
     private var requestedSpeed = PlayerDefaults.DEFAULT_SPEED
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -44,6 +45,7 @@ class SystemPlaybackEngine(
     override fun load(request: PlaybackRequest) {
         check(!released) { "Playback engine has already been released" }
         pendingRequest = request
+        sourceIsLocal = request.uri.isLocalMediaSource()
         progressJob?.cancel()
         progressJob = null
         mediaPlayer?.apply {
@@ -51,22 +53,47 @@ class SystemPlaybackEngine(
             reset()
             release()
         }
-        mediaPlayer = MediaPlayer().apply {
-            setOnPreparedListener(this@SystemPlaybackEngine)
-            setOnCompletionListener(this@SystemPlaybackEngine)
-            setOnBufferingUpdateListener(this@SystemPlaybackEngine)
-            setOnVideoSizeChangedListener(this@SystemPlaybackEngine)
-            setOnErrorListener(this@SystemPlaybackEngine)
-            currentSurface?.let(::setSurface)
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .build()
+        mediaPlayer = null
+        if (request.uri.isBlank()) {
+            mutableState.value = PlaybackEngineState(
+                phase = PlaybackPhase.Error,
+                playbackSpeed = requestedSpeed,
+                errorMessage = "Empty media URI",
+                errorReason = PlayerErrorReason.SOURCE_UNAVAILABLE,
             )
-            setDataSource(context, request.uri.toUri(), request.headers)
-            isLooping = request.looping
-            prepareAsync()
+            return
+        }
+        val player = MediaPlayer()
+        try {
+            player.apply {
+                setOnPreparedListener(this@SystemPlaybackEngine)
+                setOnCompletionListener(this@SystemPlaybackEngine)
+                setOnBufferingUpdateListener(this@SystemPlaybackEngine)
+                setOnVideoSizeChangedListener(this@SystemPlaybackEngine)
+                setOnErrorListener(this@SystemPlaybackEngine)
+                currentSurface?.let(::setSurface)
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .build()
+                )
+                setDataSource(context, request.uri.toUri(), request.headers)
+                isLooping = request.looping
+                prepareAsync()
+            }
+            mediaPlayer = player
+        } catch (e: Exception) {
+            player.release()
+            val reason = classifyPlayerError(e, sourceIsLocal)
+            LogUtil.e(TAG, "Failed to prepare MediaPlayer ($reason)", e)
+            mutableState.value = PlaybackEngineState(
+                phase = PlaybackPhase.Error,
+                playbackSpeed = requestedSpeed,
+                errorMessage = e.localizedMessage,
+                errorReason = reason,
+            )
+            return
         }
         mutableState.value = PlaybackEngineState(
             phase = PlaybackPhase.Preparing,
@@ -233,12 +260,14 @@ class SystemPlaybackEngine(
         if (released) return true
         progressJob?.cancel()
         progressJob = null
-        LogUtil.e(TAG, "Playback failed: what=$what extra=$extra")
+        val reason = classifyMediaPlayerError(what, extra, sourceIsLocal)
+        LogUtil.e(TAG, "Playback failed ($reason): what=$what extra=$extra")
         mutableState.value = mutableState.value.copy(
             phase = PlaybackPhase.Error,
             isPlaying = false,
             isBuffering = false,
             errorMessage = "MediaPlayer error $what/$extra",
+            errorReason = reason,
         )
         return true
     }

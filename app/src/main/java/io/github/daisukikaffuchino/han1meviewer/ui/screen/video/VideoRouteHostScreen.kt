@@ -756,6 +756,7 @@ fun VideoRouteHostScreen(
                     playbackState.engine.phase == PlaybackPhase.Preparing ||
                     playbackState.engine.isBuffering,
         showRetry = playbackState.engine.phase == PlaybackPhase.Error,
+        errorReason = playbackState.engine.errorReason,
         showResumeButton = showResumeButton,
         onPlayClick = playbackController::togglePlayPause,
         onLoopToggle = {

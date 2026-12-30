@@ -760,6 +760,17 @@ Recommendations are as follows:\n
     <string name="replay">Replay</string>
     <string name="playback_finished">Playback finished</string>
     <string name="video_loading_failed">Video loading failed</string>
+    <string name="player_error_reason">Reason: %1$s</string>
+    <string name="player_error_reason_network">Network connection failed</string>
+    <string name="player_error_reason_timeout">Connection timed out</string>
+    <string name="player_error_reason_source_unavailable">The video address is invalid or has expired</string>
+    <string name="player_error_reason_file_not_found">The file does not exist or has been deleted</string>
+    <string name="player_error_reason_file_corrupted">The file is corrupted or incomplete</string>
+    <string name="player_error_reason_format_unsupported">Unsupported video format</string>
+    <string name="player_error_reason_decoding_failed">Video decoding failed</string>
+    <string name="player_error_reason_permission_denied">No permission to access this file</string>
+    <string name="player_error_reason_drm_protected">This video is DRM-protected and cannot be played</string>
+    <string name="player_error_reason_unknown">Unknown error</string>
     <string name="update_available_title">New version %1$s available</string>
     <string name="force_update_notice">This is a required update.</string>
     <string name="update_now">Update now</string>

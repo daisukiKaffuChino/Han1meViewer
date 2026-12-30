@@ -50,6 +50,9 @@ class ExoPlaybackEngine(
     @Volatile
     private var released = false
 
+    @Volatile
+    private var sourceIsLocal = false
+
     private var progressRunning = false
     private val progressRunnable = object : Runnable {
         override fun run() {
@@ -88,10 +91,12 @@ class ExoPlaybackEngine(
 
     override fun load(request: PlaybackRequest) {
         check(!released) { "Playback engine has already been released" }
+        sourceIsLocal = request.uri.isLocalMediaSource()
         mutableState.value = mutableState.value.copy(
             phase = PlaybackPhase.Preparing,
             isBuffering = true,
             errorMessage = null,
+            errorReason = null,
             videoWidth = 0,
             videoHeight = 0,
             hasRenderedFirstFrame = false,
@@ -266,13 +271,15 @@ class ExoPlaybackEngine(
 
     override fun onPlayerError(error: PlaybackException) {
         stopProgressUpdates()
-        LogUtil.e(TAG, "Playback failed", error)
+        val reason = classifyPlayerError(error, sourceIsLocal)
+        LogUtil.e(TAG, "Playback failed ($reason)", error)
         if (released) return
         mutableState.value = mutableState.value.copy(
             phase = PlaybackPhase.Error,
             isPlaying = false,
             isBuffering = false,
             errorMessage = error.localizedMessage,
+            errorReason = reason,
         )
     }
 
@@ -313,6 +320,7 @@ class ExoPlaybackEngine(
             videoWidth = (videoSize.width * videoSize.pixelWidthHeightRatio).toInt(),
             videoHeight = videoSize.height,
             errorMessage = null,
+            errorReason = null,
         )
     }
 

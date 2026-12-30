@@ -92,6 +92,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -114,7 +115,9 @@ import io.github.daisukikaffuchino.han1meviewer.ui.player.PlaybackEngine
 import io.github.daisukikaffuchino.han1meviewer.ui.player.PlaybackProgress
 import io.github.daisukikaffuchino.han1meviewer.ui.player.PlaybackQuality
 import io.github.daisukikaffuchino.han1meviewer.ui.player.PlayerDefaults
+import io.github.daisukikaffuchino.han1meviewer.ui.player.PlayerErrorReason
 import io.github.daisukikaffuchino.han1meviewer.ui.player.formatPlaybackTime
+import io.github.daisukikaffuchino.han1meviewer.ui.player.messageRes
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.ComponentPreview
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.HanimeDefaults
 import io.github.daisukikaffuchino.utils.SonnerToast
@@ -150,6 +153,7 @@ fun VideoPlayerUi(
     showResumeButton: Boolean = false,
     showLoading: Boolean = false,
     showRetry: Boolean = false,
+    errorReason: PlayerErrorReason? = null,
     onPlayClick: () -> Unit = {},
     onLoopToggle: () -> Unit = {},
     onReplay: () -> Unit = {},
@@ -1080,13 +1084,27 @@ fun VideoPlayerUi(
             ) {
 
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
 
                     Text(
                         text = stringResource(R.string.video_loading_failed),
                         style = MaterialTheme.typography.titleMedium
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = stringResource(
+                            R.string.player_error_reason,
+                            stringResource((errorReason ?: PlayerErrorReason.UNKNOWN).messageRes),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
