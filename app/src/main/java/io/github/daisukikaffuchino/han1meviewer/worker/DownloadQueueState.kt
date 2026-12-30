@@ -1,6 +1,7 @@
 package io.github.daisukikaffuchino.han1meviewer.worker
 
 import io.github.daisukikaffuchino.han1meviewer.logic.state.DownloadState
+import java.util.UUID
 
 /**
  * 下载队列与并发槽位状态机（仅由单线程/单 actor 协程串行驱动）。
@@ -20,6 +21,8 @@ internal class DownloadQueueState<T>(
         val token: Long,
         val task: T,
         val redownload: Boolean = false,
+        /** 已存在于 WorkManager 的活跃任务 ID（非空时直接接管监听，不再重新入队）。 */
+        val existingWorkId: UUID? = null,
     )
 
     sealed interface AddOutcome<out T> {
@@ -59,10 +62,15 @@ internal class DownloadQueueState<T>(
         redownload: Boolean = false,
         waitingOnly: Boolean = false,
         state: DownloadState = DownloadState.Unknown,
+        existingWorkId: UUID? = null,
     ): AddOutcome<T> {
         val key = keyOf(task)
         if (key in active || waiting.any { keyOf(it) == key }) {
             return AddOutcome.Duplicate
+        }
+        if (existingWorkId != null) {
+            val command = activate(key, task, redownload = false, existingWorkId = existingWorkId)
+            return AddOutcome.Start(command)
         }
         if (waitingOnly) {
             waiting.addLast(task)
@@ -151,10 +159,16 @@ internal class DownloadQueueState<T>(
         key: String,
         task: T,
         redownload: Boolean,
+        existingWorkId: UUID? = null,
     ): StartCommand<T> {
         val token = ++nextToken
         active[key] = ActiveTask(token, task)
-        return StartCommand(token = token, task = task, redownload = redownload)
+        return StartCommand(
+            token = token,
+            task = task,
+            redownload = redownload,
+            existingWorkId = existingWorkId,
+        )
     }
 
     companion object {

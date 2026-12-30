@@ -113,6 +113,20 @@ abstract class HanimeDownloadDao {
         coverUri: String,
     ): Int
 
+    /**
+     * 只更新视频文件的本地 URI。
+     * 用实际创建/找到的文档 URI 落库，后续续传、播放都以它为准，不再按标题重新拼文件名。
+     */
+    @Query(
+        "UPDATE HanimeDownloadEntity SET videoUri = :videoUri " +
+            "WHERE videoCode = :videoCode AND quality = :quality"
+    )
+    abstract suspend fun updateVideoUri(
+        videoCode: String,
+        quality: String,
+        videoUri: String,
+    ): Int
+
     @Query("SELECT * FROM HanimeDownloadEntity WHERE (`videoCode` = :videoCode AND `quality` = :quality) LIMIT 1")
     abstract suspend fun find(videoCode: String, quality: String): HanimeDownloadEntity?
 

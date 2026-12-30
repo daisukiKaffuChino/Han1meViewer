@@ -268,6 +268,12 @@ object DatabaseRepo {
             coverUri: String,
         ) = hanimeDownloadDao.updateCoverUri(videoCode, quality, coverUri)
 
+        suspend fun updateVideoUri(
+            videoCode: String,
+            quality: String,
+            videoUri: String,
+        ) = hanimeDownloadDao.updateVideoUri(videoCode, quality, videoUri)
+
         suspend fun find(videoCode: String, quality: String) =
             hanimeDownloadDao.find(videoCode, quality)
 

@@ -1,15 +1,15 @@
 package io.github.daisukikaffuchino.han1meviewer
 import android.content.Context
 import android.os.Environment
+import io.github.daisukikaffuchino.han1meviewer.util.DownloadFileNames
 import io.github.daisukikaffuchino.utils.LogUtil
 import java.io.File
 
 object HFileManager {
 
     const val HANIME_DOWNLOAD_FOLDER = "hanime_download"
-    const val DEF_VIDEO_TYPE = "mp4"
-    const val DEF_VIDEO_COVER_TYPE = "png"
-    val illegalCharsRegex = Regex("""["*/:<>?\\|\x00-\x1F\x7F]""")
+    const val DEF_VIDEO_TYPE = DownloadFileNames.DEFAULT_VIDEO_EXTENSION
+    const val DEF_VIDEO_COVER_TYPE = DownloadFileNames.DEFAULT_COVER_EXTENSION
 
 
     /**
@@ -30,47 +30,39 @@ object HFileManager {
     }
 
     /**
-     * 获取视频文件
+     * 获取视频文件。文件名由 videoCode / 清晰度生成，不包含标题（见 [DownloadFileNames]）。
      */
     fun getDownloadVideoFile(
         context: Context,
         videoCode: String,
-        title: String,
         quality: String,
         suffix: String = DEF_VIDEO_TYPE
     ): File {
         return File(
             getDownloadVideoFolder(context, videoCode),
-            createVideoName(title, quality, suffix)
+            createVideoName(videoCode, quality, suffix)
         )
     }
 
     /**
-     * 获取视频封面文件
+     * 获取视频封面文件。同一视频的所有清晰度共用一个固定名称的封面文件。
      */
     fun getDownloadVideoCoverFile(
         context: Context,
         videoCode: String,
-        title: String,
         suffix: String = DEF_VIDEO_COVER_TYPE
     ): File {
         return File(
             getDownloadVideoFolder(context, videoCode),
-            createVideoCoverName(title, suffix)
+            createVideoCoverName(suffix)
         )
     }
 
-    /**
-     * 替换非法文件名字符
-     */
-    private fun String.replaceAllIllegalChars(): String =
-        illegalCharsRegex.replace(this, "_")
+    fun createVideoName(videoCode: String, quality: String, suffix: String): String =
+        DownloadFileNames.videoName(videoCode, quality, suffix)
 
-    fun createVideoName(title: String, quality: String, suffix: String): String =
-        "${title.replaceAllIllegalChars()}_${quality}.$suffix"
-
-    fun createVideoCoverName(title: String, suffix: String): String =
-        "${title.replaceAllIllegalChars()}.$suffix"
+    fun createVideoCoverName(suffix: String): String =
+        DownloadFileNames.coverName(suffix)
 
     /**
      * 创建目录并在其中写入 .nomedia 文件，防止被媒体扫描器扫描到让你尴尬

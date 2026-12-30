@@ -27,12 +27,10 @@ object AppViewModel : ViewModel(), IHCsrfToken {
     val runningWorkInfoCountFlow = MutableStateFlow(0)
 
     init {
-        // 取消，防止每次启动都有残留的更新任务
-        downloadWorkController.prune()
-
         viewModelScope.launch(Dispatchers.IO) {
-            // HanimeDownloadManager.init()
+            // 先 init 读取 WorkManager 中的 FGS 超时记录，再 prune 清理历史任务
             downloadWorkController.initialize()
+            downloadWorkController.prune()
         }
 
         viewModelScope.launch(Dispatchers.IO) {

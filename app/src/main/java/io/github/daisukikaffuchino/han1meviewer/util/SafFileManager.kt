@@ -150,45 +150,45 @@ object SafFileManager {
      * 获取或创建视频封面文件DocumentFile对象
      *
      * @param videoCode 视频唯一标识码
-     * @param title 视频标题（用于生成文件名）
      * @param suffix 封面文件后缀（默认[DEF_VIDEO_COVER_TYPE]）
      * @return 封面文件DocumentFile对象，若目录无效或创建失败则返回null
      */
     fun getDownloadVideoCoverDoc(
         context: Context,
         videoCode: String,
-        title: String,
         suffix: String = DEF_VIDEO_COVER_TYPE
     ): DocumentFile? {
         val dir = getDownloadVideoFolderSaf(context, videoCode) ?: return null
-        val name = createVideoCoverName(title, suffix)
+        val name = createVideoCoverName(suffix)
         dir.findFile(name)?.let { return it }
-        return dir.createFile(mimeForExt(suffix), name)
+        val created = dir.createFile(mimeForExt(suffix), name) ?: return null
+        if (created.name != name) {
+            LogUtil.w(TAG, "⚠️ DocumentsProvider 改写了封面文件名：requested=$name, actual=${created.name}")
+        }
+        return created
     }
 
     /**
      * 获取封面文件的输出流和URI（支持SAF和传统文件系统）
      *
      * @param videoCode 视频唯一标识码
-     * @param title 视频标题
      * @param suffix 封面文件后缀（默认[DEF_VIDEO_COVER_TYPE]）
      * @return Pair包含输出流和URI，若创建失败则返回Pair(null, null)
      */
     fun openOutputStreamForCover(
         context: Context,
         videoCode: String,
-        title: String,
         suffix: String = DEF_VIDEO_COVER_TYPE
     ): Pair<OutputStream?, Uri?> {
         return if (isSafReady()) {
-            val doc = getDownloadVideoCoverDoc(context, videoCode, title, suffix) ?: return Pair(
+            val doc = getDownloadVideoCoverDoc(context, videoCode, suffix) ?: return Pair(
                 null,
                 null
             )
             val os = context.contentResolver.openOutputStream(doc.uri, "rwt")
             Pair(os, doc.uri)
         } else {
-            val file = getDownloadVideoCoverFile(context, videoCode, title, suffix)
+            val file = getDownloadVideoCoverFile(context, videoCode, suffix)
             file.parentFile?.mkdirs()
             Pair(FileOutputStream(file), file.toUri())
         }
@@ -232,6 +232,31 @@ object SafFileManager {
     }
 
     /**
+     * 获取视频文件的 DocumentFile（适用于SAF存储）。
+     *
+     * DocumentsProvider 可能改写名称（截断、去重），调用方应以返回的实际 URI 为准。
+     */
+    fun getDownloadVideoFileDoc(
+        context: Context,
+        videoCode: String,
+        fileName: String
+    ): DocumentFile? {
+        if (!isSafReady()) return null
+        return synchronized(safFolderLock) {
+            val videoDir = getDownloadVideoFolderSaf(context, videoCode) ?: return@synchronized null
+            val ext = fileName.substringAfterLast('.', "")
+            val mimeType = mimeForExt(ext)
+            val target = videoDir.findFile(fileName)
+                ?: videoDir.createFile(mimeType, fileName)
+                ?: return@synchronized null
+            if (target.name != fileName) {
+                LogUtil.w(TAG, "⚠️ DocumentsProvider 改写了文件名：requested=$fileName, actual=${target.name}")
+            }
+            target
+        }
+    }
+
+    /**
      * 获取视频文件的Uri（适用于SAF存储）
      *
      * @param videoCode 视频唯一标识码
@@ -244,19 +269,7 @@ object SafFileManager {
         context: Context,
         videoCode: String,
         fileName: String
-    ): Uri? {
-        if (!isSafReady()) return null
-        return synchronized(safFolderLock) {
-            val videoDir = getDownloadVideoFolderSaf(context, videoCode) ?: return@synchronized null
-            val ext = fileName.substringAfterLast('.', "")
-            val mimeType = mimeForExt(ext)
-            val target = videoDir.findFile(fileName)
-                ?: videoDir.createFile(mimeType, fileName)
-                ?: return@synchronized null
-
-            target.uri
-        }
-    }
+    ): Uri? = getDownloadVideoFileDoc(context, videoCode, fileName)?.uri
 
     /**
      * 根据文件扩展名获取对应的MIME类型
@@ -503,10 +516,12 @@ object SafFileManager {
                             LogUtil.w("ImportHanime", "跳过缺失或空视频文件目录: $videoCode")
                             return@readInfo
                         }
-                        // 文件名格式：{title}_{quality}.{suffix}，优先匹配 info.json 中记录的清晰度（兼容 4K 等）
+                        // 新文件名格式：{videoCode}_{quality}.{suffix}；旧下载仍可能是 {title}_{quality}.{suffix}
                         val videoName = videoFile.name
+                        val videoBaseName = videoName?.substringBeforeLast('.')
                         val qualityFromInfo = videoUrls?.keys?.firstOrNull { quality ->
-                            videoName?.substringBeforeLast('.')?.endsWith("_$quality") == true
+                            videoBaseName != null &&
+                                DownloadFileNames.matchesVideoStem(videoCode, quality, videoBaseName)
                         }
                         val pattern = """_(\d+P)\.[^.]+$""".toRegex(RegexOption.IGNORE_CASE)
                         val quality = qualityFromInfo
@@ -518,8 +533,11 @@ object SafFileManager {
                             ?.jsonPrimitive
                             ?.content
 
-                        // 复用已列出的目录文件获取封面，避免重复 SAF listFiles I/O
+                        // 新格式固定叫 thumb.*；旧下载可能是标题命名，找不到再退回任意图片
                         val coverFile = files.firstOrNull { file ->
+                            file.isFile &&
+                                file.name?.substringBeforeLast('.') == DownloadFileNames.COVER_STEM
+                        } ?: files.firstOrNull { file ->
                             file.isFile && file.name?.substringAfterLast('.', "")
                                 ?.lowercase() in IMAGE_EXTENSIONS
                         }

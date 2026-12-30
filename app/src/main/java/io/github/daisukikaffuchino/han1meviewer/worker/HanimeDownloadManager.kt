@@ -1,6 +1,7 @@
 package io.github.daisukikaffuchino.han1meviewer.worker
 
 import androidx.work.ExistingWorkPolicy
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.await
 import androidx.work.workDataOf
@@ -42,6 +43,8 @@ object HanimeDownloadManager {
             val redownload: Boolean = false,
             val waiting: Boolean = false,
             val state: DownloadState = DownloadState.Unknown,
+            /** 已存在于 WorkManager 的活跃任务 ID */
+            val existingWorkId: UUID? = null,
         ) : DownloadMsg()
 
         data class Resume(val args: HanimeDownloadWorker.Args) : DownloadMsg()
@@ -93,7 +96,56 @@ object HanimeDownloadManager {
             DownloadDatabase.instance.hanimeDownloadDao.loadAllDownloadingHanimeOnce()
         allDownloading.forEach { entity ->
             val args = HanimeDownloadWorker.Args.fromEntity(entity)
-            downloadChannel.send(DownloadMsg.Add(args, state = entity.state))
+            // 接管 WorkManager 已恢复的任务，避免 REPLACE 打断正在停止的前台服务
+            val schedulable = entity.state != DownloadState.Paused &&
+                entity.state != DownloadState.Failed
+            val workInfos = if (schedulable) {
+                runSuspendCatching {
+                    workManager.getWorkInfosForUniqueWorkFlow(entity.videoCode).first()
+                }.onFailure {
+                    LogUtil.w(TAG, "查询已有任务失败：${entity.videoCode} (${it.message})")
+                }.getOrNull()
+            } else {
+                null
+            }
+            val activeWork = workInfos?.lastOrNull { !it.state.isFinished }
+            val activeStoppedByFgsTimeout =
+                activeWork?.stopReason == WorkInfo.STOP_REASON_FOREGROUND_SERVICE_TIMEOUT
+            val historyStoppedByFgsTimeout = workInfos?.any {
+                it.state.isFinished &&
+                    it.stopReason == WorkInfo.STOP_REASON_FOREGROUND_SERVICE_TIMEOUT
+            } == true
+            if (activeStoppedByFgsTimeout ||
+                (activeWork == null && historyStoppedByFgsTimeout)
+            ) {
+                // 上次因 FGS 超时被停止：暂停并阻止自动恢复，等待用户手动恢复
+                DatabaseRepo.HanimeDownload.updateUnfinishedState(
+                    videoCode = entity.videoCode,
+                    quality = entity.quality,
+                    state = DownloadState.Paused,
+                )
+                LogUtil.w(
+                    TAG,
+                    "上次任务因前台服务超时被停止，不再自动恢复：videoCode=${entity.videoCode}",
+                )
+                cancelWorkForFgsTimeout(entity.videoCode)
+                return@forEach
+            }
+            if (activeWork != null) {
+                LogUtil.i(
+                    TAG,
+                    "发现已有任务：videoCode=${entity.videoCode}, workId=${activeWork.id}, state=${activeWork.state}",
+                )
+                downloadChannel.send(
+                    DownloadMsg.Add(
+                        args = args,
+                        state = entity.state,
+                        existingWorkId = activeWork.id,
+                    )
+                )
+            } else {
+                downloadChannel.send(DownloadMsg.Add(args, state = entity.state))
+            }
         }
     }
 
@@ -127,6 +179,7 @@ object HanimeDownloadManager {
                 redownload = msg.redownload,
                 waitingOnly = msg.waiting,
                 state = msg.state,
+                existingWorkId = msg.existingWorkId,
             )
         ) {
             DownloadQueueState.AddOutcome.Duplicate -> {
@@ -201,16 +254,39 @@ object HanimeDownloadManager {
 
     private fun launchWatcher(command: DownloadQueueState.StartCommand<HanimeDownloadWorker.Args>) {
         val job = scope.launch {
+            var fgsTimedOut = false
             try {
-                LogUtil.d(TAG, "launchDownload (start): ${command.task.videoCode}")
-                val workId = startWork(command.task, redownload = command.redownload)
-                awaitWorkCompletion(command.task.videoCode, workId)
+                val finishedInfo = if (command.existingWorkId != null) {
+                    LogUtil.d(
+                        TAG,
+                        "launchDownload (adopt): ${command.task.videoCode}, workId=${command.existingWorkId}",
+                    )
+                    awaitWorkCompletion(command.task.videoCode, command.existingWorkId)
+                } else {
+                    LogUtil.d(TAG, "launchDownload (start): ${command.task.videoCode}")
+                    val workId = startWork(command.task, redownload = command.redownload)
+                    awaitWorkCompletion(command.task.videoCode, workId)
+                }
+                fgsTimedOut =
+                    finishedInfo?.stopReason == WorkInfo.STOP_REASON_FOREGROUND_SERVICE_TIMEOUT
+                if (fgsTimedOut) {
+                    LogUtil.w(
+                        TAG,
+                        "前台服务超时被系统停止：videoCode=${command.task.videoCode}, " +
+                            "workId=${finishedInfo?.id}, stopReason=${finishedInfo?.stopReason}",
+                    )
+                }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 LogUtil.e(TAG, "监控下载任务异常：${command.task.videoCode}", e)
             } finally {
                 LogUtil.d(TAG, "launchDownload (end): ${command.task.videoCode}")
                 withContext(NonCancellable) {
+                    if (fgsTimedOut) {
+                        // FGS 配额耗尽/超时后暂停任务并取消重试，避免立即再次启动前台服务
+                        markPaused(command.task)
+                        cancelWorkForFgsTimeout(command.task.videoCode)
+                    }
                     downloadChannel.send(DownloadMsg.WorkFinished(command.task.videoCode, command.token))
                 }
             }
@@ -223,28 +299,42 @@ object HanimeDownloadManager {
         redownload: Boolean = false,
         waiting: Boolean = false,
         delete: Boolean = false,
-    ): UUID = HanimeDownloadWorker.build(constraintsRequired = !delete) {
-        setInputData(
-            workDataOf(
-                HanimeDownloadWorker.QUALITY to args.quality,
-                HanimeDownloadWorker.DOWNLOAD_URL to args.downloadUrl,
-                HanimeDownloadWorker.VIDEO_TYPE to args.videoType,
-                HanimeDownloadWorker.HANIME_NAME to args.hanimeName,
-                HanimeDownloadWorker.VIDEO_CODE to args.videoCode,
-                HanimeDownloadWorker.COVER_URL to args.coverUrl,
-                HanimeDownloadWorker.GROUP_ID to args.groupId,
-                HanimeDownloadWorker.REDOWNLOAD to redownload,
-                HanimeDownloadWorker.IN_WAITING_QUEUE to waiting,
-                HanimeDownloadWorker.DELETE to delete,
+    ): UUID {
+        val request = HanimeDownloadWorker.build(constraintsRequired = !delete) {
+            setInputData(
+                workDataOf(
+                    HanimeDownloadWorker.QUALITY to args.quality,
+                    HanimeDownloadWorker.DOWNLOAD_URL to args.downloadUrl,
+                    HanimeDownloadWorker.VIDEO_TYPE to args.videoType,
+                    HanimeDownloadWorker.HANIME_NAME to args.hanimeName,
+                    HanimeDownloadWorker.VIDEO_CODE to args.videoCode,
+                    HanimeDownloadWorker.COVER_URL to args.coverUrl,
+                    HanimeDownloadWorker.GROUP_ID to args.groupId,
+                    HanimeDownloadWorker.REDOWNLOAD to redownload,
+                    HanimeDownloadWorker.IN_WAITING_QUEUE to waiting,
+                    HanimeDownloadWorker.DELETE to delete,
+                )
             )
-        )
-    }.apply {
-        workManager.beginUniqueWork(
-            args.videoCode,
-            ExistingWorkPolicy.REPLACE,
-            this,
-        ).enqueue().await()
-    }.id
+        }
+        // 删除需替换同名任务；普通启动/恢复用 KEEP，避免取消仍在运行的 Worker
+        val policy = if (delete) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+        workManager.beginUniqueWork(args.videoCode, policy, request).enqueue().await()
+        if (!delete) {
+            val active = runSuspendCatching {
+                findActiveWork(args.videoCode)
+            }.onFailure {
+                LogUtil.w(TAG, "入队后查询任务失败：${args.videoCode} (${it.message})")
+            }.getOrNull()
+            if (active != null && active.id != request.id) {
+                LogUtil.i(
+                    TAG,
+                    "已有同名任务，接管而不是替换：videoCode=${args.videoCode}, workId=${active.id}, state=${active.state}",
+                )
+                return active.id
+            }
+        }
+        return request.id
+    }
 
     private suspend fun stopWork(args: HanimeDownloadWorker.Args, markAsPaused: Boolean) {
         runSuspendCatching {
@@ -290,19 +380,44 @@ object HanimeDownloadManager {
         startWork(args, delete = true)
 
     /**
-     * 通过 WorkManager Flow 等待指定 workId 结束，避免 LiveData.observeForever 的主线程限制与泄漏。
+     * 通过 WorkManager Flow 等待指定 workId 结束或因 FGS 超时中断，避免 LiveData.observeForever 的主线程限制与泄漏。
      */
-    private suspend fun awaitWorkCompletion(videoCode: String, workId: UUID) {
+    private suspend fun awaitWorkCompletion(videoCode: String, workId: UUID): WorkInfo? {
         var seen = false
+        var terminalInfo: WorkInfo? = null
         workManager.getWorkInfosForUniqueWorkFlow(videoCode)
             .first { workInfos ->
                 val info = workInfos.firstOrNull { it.id == workId }
                 if (info != null) {
                     seen = true
-                    info.state.isFinished
+                    if (info.stopReason == WorkInfo.STOP_REASON_FOREGROUND_SERVICE_TIMEOUT ||
+                        info.state.isFinished
+                    ) {
+                        terminalInfo = info
+                        true
+                    } else {
+                        false
+                    }
                 } else {
                     seen || workInfos.isNotEmpty()
                 }
             }
+        return terminalInfo
+    }
+
+    /** 当前仍在队列/执行中的任务 */
+    private suspend fun findActiveWork(videoCode: String): WorkInfo? =
+        workManager.getWorkInfosForUniqueWorkFlow(videoCode).first()
+            .lastOrNull { !it.state.isFinished }
+
+    /** 取消 FGS 超时任务的自动重试 */
+    private suspend fun cancelWorkForFgsTimeout(videoCode: String) {
+        runSuspendCatching {
+            workManager.cancelUniqueWork(videoCode).await()
+        }.onFailure {
+            LogUtil.w(TAG, "取消失败任务的重试失败：$videoCode (${it.message})")
+        }.onSuccess {
+            LogUtil.i(TAG, "已取消前台服务超时任务的重试：$videoCode")
+        }
     }
 }
