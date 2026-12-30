@@ -301,6 +301,9 @@ object HanimeDownloadManager {
         delete: Boolean = false,
     ): UUID {
         val request = HanimeDownloadWorker.build(constraintsRequired = !delete) {
+            if (waiting && !delete) {
+                addTag(HanimeDownloadWorker.TAG_WAITING_PLACEHOLDER)
+            }
             setInputData(
                 workDataOf(
                     HanimeDownloadWorker.QUALITY to args.quality,
@@ -316,8 +319,20 @@ object HanimeDownloadManager {
                 )
             )
         }
-        // 删除需替换同名任务；普通启动/恢复用 KEEP，避免取消仍在运行的 Worker
-        val policy = if (delete) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+        // 删除需替换同名任务；若已有任务仅是等待队列占位任务（不含前台服务）且现在提拔为正式下载，
+        // 也允许替换，避免断网期间残留的占位任务被 KEEP 卡住正式下载；普通运行中任务保持 KEEP。
+        val existingBeforeEnqueue = if (!delete && !waiting) {
+            runSuspendCatching { findActiveWork(args.videoCode) }.getOrNull()
+        } else {
+            null
+        }
+        val replaceWaitingPlaceholder =
+            existingBeforeEnqueue?.tags?.contains(HanimeDownloadWorker.TAG_WAITING_PLACEHOLDER) == true
+        val policy = if (delete || replaceWaitingPlaceholder) {
+            ExistingWorkPolicy.REPLACE
+        } else {
+            ExistingWorkPolicy.KEEP
+        }
         workManager.beginUniqueWork(args.videoCode, policy, request).enqueue().await()
         if (!delete) {
             val active = runSuspendCatching {

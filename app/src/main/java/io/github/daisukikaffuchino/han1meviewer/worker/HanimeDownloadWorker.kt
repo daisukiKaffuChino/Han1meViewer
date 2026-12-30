@@ -129,6 +129,7 @@ class HanimeDownloadWorker(
 
     companion object {
         const val TAG = "HanimeDownloadWorker"
+        const val TAG_WAITING_PLACEHOLDER = "HanimeDownloadWorker_waiting_placeholder"
 
         const val RESPONSE_INTERVAL = 500L
 
@@ -243,6 +244,19 @@ class HanimeDownloadWorker(
         )
         if (!file.createFileIfNotExists()) return null
         return DownloadTarget(file.toUri().toString(), null, file)
+    }
+
+    private fun isStoredTargetAccessible(target: DownloadTarget): Boolean {
+        return try {
+            val safUri = target.safUri
+            if (safUri != null) {
+                DocumentFile.fromSingleUri(context, safUri)?.exists() == true
+            } else {
+                target.file?.exists() == true
+            }
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun cleanupEmptyTarget(target: DownloadTarget?) {
@@ -434,12 +448,20 @@ class HanimeDownloadWorker(
                 return@withContext Result.success()
             }
 
-            // 目标文件以数据库里的实际 URI 为准：续传不再按标题重新拼文件名，兼容新旧命名且避免 SAF 重名副本
+            // 目标文件以数据库里的实际 URI 为准：续传不再按标题重新拼文件名，兼容新旧命名且避免 SAF 重名副本；
+            // 若未完成文件已被外部手动删除，则重建新目标并归零进度从头续下。
             val target = entity.videoUri.takeIf { it.isNotBlank() }
                 ?.let(::downloadTargetFromStoredUri)
+                ?.takeIf(::isStoredTargetAccessible)
                 ?: createNewDownloadTarget()?.also { created ->
-                    entity = entity.copy(videoUri = created.uriString)
+                    entity = entity.copy(videoUri = created.uriString, downloadedLength = 0L)
                     DatabaseRepo.HanimeDownload.updateVideoUri(videoCode, quality, created.uriString)
+                    DatabaseRepo.HanimeDownload.updateProgressAndState(
+                        videoCode = videoCode,
+                        quality = quality,
+                        downloadedLength = 0L,
+                        state = DownloadState.Queued,
+                    )
                     LogUtil.i(TAG, "已记录实际下载文件 URI：videoCode=$videoCode, uri=${created.uriString}")
                 }
             if (target == null) {

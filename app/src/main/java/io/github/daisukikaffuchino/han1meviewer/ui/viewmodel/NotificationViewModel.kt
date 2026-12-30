@@ -116,6 +116,7 @@ class NotificationViewModel : ViewModel() {
     fun markRead(notification: HanimeNotification) {
         if (!notification.isUnread) return
         val filterSnapshot = currentFilter
+        val originalIndex = loader.items.value.indexOfFirst { it.id == notification.id }
         loader.updateItems { items ->
             items.mapNotNull { item ->
                 when {
@@ -129,6 +130,22 @@ class NotificationViewModel : ViewModel() {
         viewModelScope.launch {
             if (!NotificationCenter.markRead(notification.id, notification.kind)) {
                 SonnerToast.warning(R.string.notification_read_failed)
+                if (currentFilter == filterSnapshot) {
+                    loader.updateItems { items ->
+                        if (filterSnapshot == HanimeNotificationFilter.UNREAD) {
+                            if (items.any { it.id == notification.id }) {
+                                items
+                            } else {
+                                val insertAt = originalIndex.coerceIn(0, items.size)
+                                items.toMutableList().apply { add(insertAt, notification) }
+                            }
+                        } else {
+                            items.map { item ->
+                                if (item.id == notification.id) item.copy(isUnread = true) else item
+                            }
+                        }
+                    }
+                }
             }
         }
     }
