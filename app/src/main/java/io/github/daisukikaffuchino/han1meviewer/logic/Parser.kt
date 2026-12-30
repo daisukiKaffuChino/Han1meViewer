@@ -1,6 +1,8 @@
 package io.github.daisukikaffuchino.han1meviewer.logic
 
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeInfo
+import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeNotificationDropdown
+import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeNotificationPage
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimePreview
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeSearchResult
 import io.github.daisukikaffuchino.han1meviewer.logic.model.HanimeVideo
@@ -10,6 +12,7 @@ import io.github.daisukikaffuchino.han1meviewer.logic.model.MySubscriptions
 import io.github.daisukikaffuchino.han1meviewer.logic.model.Playlists
 import io.github.daisukikaffuchino.han1meviewer.logic.model.PostCommentResult
 import io.github.daisukikaffuchino.han1meviewer.logic.model.UserAccount
+import io.github.daisukikaffuchino.han1meviewer.logic.model.UserCommentHistoryPage
 import io.github.daisukikaffuchino.han1meviewer.logic.model.VideoComments
 import io.github.daisukikaffuchino.han1meviewer.logic.parser.HanimeCommentParser
 import io.github.daisukikaffuchino.han1meviewer.logic.parser.HanimeHomeParser
@@ -21,6 +24,8 @@ import io.github.daisukikaffuchino.han1meviewer.logic.parser.HanimeSearchParser
 import io.github.daisukikaffuchino.han1meviewer.logic.parser.HanimeSubscriptionParser
 import io.github.daisukikaffuchino.han1meviewer.logic.parser.HanimeUserParser
 import io.github.daisukikaffuchino.han1meviewer.logic.parser.HanimeVideoParser
+import io.github.daisukikaffuchino.han1meviewer.logic.parser.NotificationParser
+import io.github.daisukikaffuchino.han1meviewer.logic.parser.UserCommentHistoryParser
 import io.github.daisukikaffuchino.han1meviewer.logic.state.PagedUiState
 import io.github.daisukikaffuchino.han1meviewer.logic.state.UiState
 
@@ -63,6 +68,15 @@ object Parser {
     fun commentsPage(body: String): UiState<VideoComments> = HanimeCommentParser.commentsPage(body)
 
     fun commentReply(body: String): UiState<VideoComments> = HanimeCommentParser.commentReply(body)
+
+    fun notifications(body: String, requestedPage: Int): UiState<HanimeNotificationPage> =
+        NotificationParser.parsePage(body, requestedPage)
+
+    fun notificationDropdown(body: String): UiState<HanimeNotificationDropdown> =
+        NotificationParser.parseDropdown(body)
+
+    fun userCommentHistory(body: String, requestedPage: Int): UiState<UserCommentHistoryPage> =
+        UserCommentHistoryParser.parse(body, requestedPage)
 
     fun postCommentResponse(body: String): UiState<PostCommentResult> =
         HanimeCommentParser.postCommentResponse(body)

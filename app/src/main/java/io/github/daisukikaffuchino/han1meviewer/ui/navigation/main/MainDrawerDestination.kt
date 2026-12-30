@@ -45,6 +45,11 @@ enum class MainDrawerDestination(
         iconRes = R.drawable.ic_subscribtion,
         titleRes = R.string.my_subscribe,
     ),
+    InteractionMessages(
+        route = InteractionRoute,
+        iconRes = R.drawable.ic_notifications,
+        titleRes = R.string.interaction_messages,
+    ),
     WatchHistory(
         route = WatchHistoryRoute,
         iconRes = R.drawable.ic_history,

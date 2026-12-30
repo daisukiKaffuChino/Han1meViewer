@@ -5,6 +5,7 @@ import io.github.daisukikaffuchino.han1meviewer.logic.network.CloudflareVerifica
 
 private val loginRequiredDrawerItems = setOf(
     MainDrawerDestination.Subscription,
+    MainDrawerDestination.InteractionMessages,
 )
 
 const val EXTRA_OPEN_DAILY_CHECK_IN = "openDailyCheckIn"

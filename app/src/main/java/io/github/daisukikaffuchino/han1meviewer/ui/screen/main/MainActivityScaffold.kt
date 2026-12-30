@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.daisukikaffuchino.han1meviewer.R
+import io.github.daisukikaffuchino.han1meviewer.ui.component.UnreadNotificationCountBadge
 import io.github.daisukikaffuchino.han1meviewer.ui.navigation.main.MainDrawerDestination
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.ComponentPreview
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.HanimeDefaults
@@ -62,6 +63,7 @@ fun MainActivityScaffold(
     isLoading: Boolean,
     currentSite: String,
     checkInEnabled: Boolean,
+    unreadNotificationCount: Int = 0,
     onAvatarClick: () -> Unit,
     onAvatarLongClick: () -> Unit,
     onSwitchSiteClick: () -> Unit,
@@ -95,6 +97,7 @@ fun MainActivityScaffold(
             isLoading = isLoading,
             currentSite = currentSite,
             checkInEnabled = checkInEnabled,
+            unreadNotificationCount = unreadNotificationCount,
             onAvatarClick = onAvatarClick,
             onAvatarLongClick = onAvatarLongClick,
             onSwitchSiteClick = onSwitchSiteClick,
@@ -148,6 +151,7 @@ private fun MainDrawerContent(
     isLoading: Boolean,
     currentSite: String,
     checkInEnabled: Boolean,
+    unreadNotificationCount: Int = 0,
     onAvatarClick: () -> Unit,
     onAvatarLongClick: () -> Unit,
     onSwitchSiteClick: () -> Unit,
@@ -181,8 +185,12 @@ private fun MainDrawerContent(
                 MainDrawerDestination.FavVideo,
                 MainDrawerDestination.Playlist,
                 MainDrawerDestination.Subscription,
+                MainDrawerDestination.InteractionMessages,
             ),
             selectedDestination = selectedDestination,
+            badgeCountForItem = { item ->
+                if (item == MainDrawerDestination.InteractionMessages) unreadNotificationCount else 0
+            },
             onItemClick = onDrawerItemSelected,
         )
         MainDrawerSection(
@@ -269,6 +277,7 @@ private fun MainDrawerSection(
     items: List<MainDrawerDestination>,
     selectedDestination: MainDrawerDestination?,
     onItemClick: (MainDrawerDestination) -> Unit,
+    badgeCountForItem: (MainDrawerDestination) -> Int = { 0 },
 ) {
     val view = LocalView.current
     Spacer(modifier = Modifier.height(8.dp))
@@ -283,6 +292,7 @@ private fun MainDrawerSection(
     )
     Column {
         items.forEach { item ->
+            val badgeCount = badgeCountForItem(item)
             NavigationDrawerItem(
                 label = { Text(stringResource(item.titleRes)) },
                 icon = {
@@ -290,6 +300,11 @@ private fun MainDrawerSection(
                         painter = painterResource(item.iconRes),
                         contentDescription = stringResource(item.titleRes),
                     )
+                },
+                badge = if (badgeCount > 0) {
+                    { UnreadNotificationCountBadge(count = badgeCount) }
+                } else {
+                    null
                 },
                 selected = selectedDestination == item,
                 onClick = {

@@ -6,6 +6,7 @@ import io.github.daisukikaffuchino.han1meviewer.logic.network.service.GetchuServ
 import io.github.daisukikaffuchino.han1meviewer.logic.network.service.HanimeBaseService
 import io.github.daisukikaffuchino.han1meviewer.logic.network.service.HanimeCommentService
 import io.github.daisukikaffuchino.han1meviewer.logic.network.service.HanimeMyListService
+import io.github.daisukikaffuchino.han1meviewer.logic.network.service.HanimeNotificationService
 import io.github.daisukikaffuchino.han1meviewer.logic.network.service.HanimeSubscriptionService
 
 /**
@@ -29,6 +30,9 @@ object HanimeNetwork {
     @Volatile
     var subscriptionService = _subscriptionService
         private set
+    @Volatile
+    var notificationService = _notificationService
+        private set
 
     private val _hanimeService
         get() = ServiceCreator.create<HanimeBaseService>(HANIME_BASE_URL)
@@ -45,6 +49,9 @@ object HanimeNetwork {
     private val _subscriptionService
         get() = ServiceCreator.create<HanimeSubscriptionService>(HANIME_BASE_URL)
 
+    private val _notificationService
+        get() = ServiceCreator.create<HanimeNotificationService>(HANIME_BASE_URL)
+
     fun rebuildNetwork() {
         ServiceCreator.rebuildOkHttpClient()
         hanimeService = _hanimeService
@@ -52,5 +59,6 @@ object HanimeNetwork {
         commentService = _commentService
         myListService = _myListService
         subscriptionService = _subscriptionService
+        notificationService = _notificationService
     }
 }

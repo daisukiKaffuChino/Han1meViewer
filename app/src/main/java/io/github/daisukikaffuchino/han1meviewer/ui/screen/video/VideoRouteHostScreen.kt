@@ -900,6 +900,8 @@ fun VideoRouteHostScreen(
                 videoViewModel = viewModel,
                 commentViewModel = commentViewModel,
                 fromDownload = viewModel.fromDownload,
+                initialCommentId = route.initialCommentId,
+                initialReplyId = route.initialReplyId,
                 pendingDownloadPrompt = pendingDownloadPrompt,
                 onPendingDownloadPromptChange = { pendingDownloadPrompt = it },
                 onRetry = { viewModel.getHanimeVideo(route.videoCode, route.localUri) },

@@ -75,12 +75,14 @@ import io.github.daisukikaffuchino.han1meviewer.ui.theme.HanimeDefaults
 import io.github.daisukikaffuchino.han1meviewer.util.parseTimeStrToMinutes
 import io.github.daisukikaffuchino.han1meviewer.util.safeSortedBy
 import io.github.daisukikaffuchino.utils.VibrationUtil
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -108,6 +110,10 @@ fun CommentScreen(
     initialFirstVisibleItemIndex: Int = 0,
     initialFirstVisibleItemScrollOffset: Int = 0,
     onCommentScrollChange: (Int, Int) -> Unit = { _, _ -> },
+    focusedCommentId: String? = null,
+    consumeFocusAfterScroll: Boolean = true,
+    onFocusConsumed: () -> Unit = {},
+    onFocusTargetMissing: () -> Unit = {},
 ) {
     val comments by commentsFlow.collectAsStateWithLifecycle()
     val state by commentStateFlow.collectAsStateWithLifecycle()
@@ -147,6 +153,34 @@ fun CommentScreen(
         sortComments(comments, sortType)
     }
     val showCommentFab by rememberCommentFabVisibility(listState)
+    val hasListHeader = sortedComments.size >= 3
+    var highlightedCommentId by remember { mutableStateOf<String?>(null) }
+    // 先暂存定位目标：回复跳转会在子回复高亮后清掉外部 focus，但父评论的滚动动画不能因此被取消。
+    var pendingFocusId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(focusedCommentId) {
+        if (!focusedCommentId.isNullOrBlank()) pendingFocusId = focusedCommentId
+    }
+
+    LaunchedEffect(pendingFocusId, sortedComments) {
+        val targetId = pendingFocusId ?: return@LaunchedEffect
+        val targetIndex = sortedComments.indexOfFirst { it.matchesCommentId(targetId) }
+        if (targetIndex < 0) {
+            pendingFocusId = null
+            onFocusTargetMissing()
+            return@LaunchedEffect
+        }
+        listState.animateScrollToItem(targetIndex + if (hasListHeader) 1 else 0)
+        highlightedCommentId = targetId
+        pendingFocusId = null
+        if (consumeFocusAfterScroll) onFocusConsumed()
+    }
+
+    LaunchedEffect(highlightedCommentId) {
+        val targetId = highlightedCommentId ?: return@LaunchedEffect
+        delay(2_500.milliseconds)
+        if (highlightedCommentId == targetId) highlightedCommentId = null
+    }
 
     // 分批加载：滚动接近列表底部时自动拉取下一批评论。
     // 状态里带上 totalItemsCount：append 新一批后若仍接近底部（比如快速 fling 到底
@@ -319,7 +353,7 @@ fun CommentScreen(
                             contentPadding = listContentPadding,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            if (sortedComments.size >= 3) {
+                            if (hasListHeader) {
                                 item {
                                     Row(
                                         modifier = Modifier
@@ -337,6 +371,7 @@ fun CommentScreen(
                             items(sortedComments, key = { it.stableKey }) { comment ->
                                 VideoCommentCard(
                                     comment = comment,
+                                    isHighlighted = comment.matchesCommentId(highlightedCommentId),
                                     onReply = {
                                         if (!isAlreadyLogin) {
                                             scope.launch {

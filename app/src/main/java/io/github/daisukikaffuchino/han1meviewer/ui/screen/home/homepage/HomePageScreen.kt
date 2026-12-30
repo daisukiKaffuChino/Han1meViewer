@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.daisukikaffuchino.han1meviewer.HanimeConstants
 import io.github.daisukikaffuchino.han1meviewer.BuildConfig
 import io.github.daisukikaffuchino.han1meviewer.HA1_GITHUB_URL
+import io.github.daisukikaffuchino.han1meviewer.logic.NotificationCenter
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.logic.state.PagedUiState
@@ -76,6 +77,7 @@ fun HomePageScreen(
     val updateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
     val updateAnnouncement by viewModel.updateAnnouncement.collectAsStateWithLifecycle()
     val settings by SettingsRepository.settings.collectAsStateWithLifecycle()
+    val unreadNotificationCount by NotificationCenter.unreadCount.collectAsStateWithLifecycle()
     val refreshState = rememberPullToRefreshState()
     val homeListState = rememberLazyListState()
     var wasRefreshing by remember { mutableStateOf(false) }
@@ -239,6 +241,7 @@ fun HomePageScreen(
             onNavigateToPreview = { onEvent(HomeUiEvent.NavigateToPreview) },
             containerColor = topBarContainerColor,
             showNavigationIcon = showNavigationIcon,
+            unreadNotificationCount = if (showNavigationIcon) unreadNotificationCount else 0,
             modifier = Modifier.zIndex(1f),
         )
     }

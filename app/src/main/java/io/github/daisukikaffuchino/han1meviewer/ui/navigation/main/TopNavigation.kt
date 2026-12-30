@@ -26,6 +26,7 @@ import androidx.navigation3.ui.NavDisplay
 import io.github.daisukikaffuchino.han1meviewer.ui.activity.MainActivity
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.account.AccountScreen
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.account.AvatarCropScreen
+import io.github.daisukikaffuchino.han1meviewer.ui.screen.notification.InteractionScreen
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.fadeScale
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.materialSharedAxisX
 import io.github.daisukikaffuchino.han1meviewer.ui.viewmodel.UserAccountViewModel
@@ -236,6 +237,29 @@ private fun EntryProviderScope<HanimeScreen>.registerAccountAndAuthEntries(
             onAvatarCropResultConsumed = { onPendingAvatarCropResultChange(null) },
             onRefreshHome = { activity.viewModel.getHomePage() },
             onLogout = { activity.showLogoutConfirmDialog(closeCurrentPageOnConfirm = true) },
+        )
+    }
+    entry<InteractionRoute>(metadata = pageTransitionMetadata) {
+        InteractionScreen(
+            onBack = onBack,
+            onOpenNotificationTarget = { target ->
+                backStack.add(
+                    VideoRoute(
+                        videoCode = target.videoCode,
+                        initialCommentId = target.commentId,
+                        initialReplyId = target.replyId,
+                    )
+                )
+            },
+            onOpenCommentTarget = { videoCode, commentId, replyId ->
+                backStack.add(
+                    VideoRoute(
+                        videoCode = videoCode,
+                        initialCommentId = commentId,
+                        initialReplyId = replyId,
+                    )
+                )
+            },
         )
     }
     entry<LoginRoute>(metadata = pageTransitionMetadata) {

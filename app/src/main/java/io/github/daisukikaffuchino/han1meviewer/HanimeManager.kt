@@ -1,6 +1,7 @@
 package io.github.daisukikaffuchino.han1meviewer
 
 import android.webkit.CookieManager
+import io.github.daisukikaffuchino.han1meviewer.logic.NotificationCenter
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import androidx.core.text.parseAsHtml
 import io.github.daisukikaffuchino.han1meviewer.logic.network.HCookieJar
@@ -63,6 +64,7 @@ fun String.toVideoCode() = videoUrlRegex.find(this)?.groupValues?.get(1)
 // log in and log out
 
 suspend fun logout() {
+    NotificationCenter.reset()
     SettingsRepository.update { it.copy(isAlreadyLogin = false, loginCookie = EMPTY_STRING, savedUserId = EMPTY_STRING) }
     HCookieJar.cookieMap.clear()
     try {

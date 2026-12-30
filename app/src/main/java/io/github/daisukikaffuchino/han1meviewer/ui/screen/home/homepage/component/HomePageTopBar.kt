@@ -23,6 +23,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.sp
 import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.ui.component.IconButton
+import io.github.daisukikaffuchino.han1meviewer.ui.component.UnreadNotificationBadge
 import io.github.daisukikaffuchino.han1meviewer.ui.component.appbar.HanimeTopAppBar
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.ComponentPreview
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.HanimeDefaults
@@ -42,6 +43,7 @@ fun HomePageTopBar(
     onNavigateToPreview: () -> Unit,
     modifier: Modifier = Modifier,
     showNavigationIcon: Boolean = true,
+    unreadNotificationCount: Int = 0,
     containerColor: Color = HanimeDefaults.Colors.pageSurface,
 ) {
     HanimeTopAppBar(
@@ -52,10 +54,12 @@ fun HomePageTopBar(
         navigationIcon = if (showNavigationIcon) {
             {
                 IconButton(onClick = onOpenDrawer) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_menu),
-                        contentDescription = stringResource(R.string.open_menu),
-                    )
+                    UnreadNotificationBadge(count = unreadNotificationCount) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_menu),
+                            contentDescription = stringResource(R.string.open_menu),
+                        )
+                    }
                 }
             }
         } else {

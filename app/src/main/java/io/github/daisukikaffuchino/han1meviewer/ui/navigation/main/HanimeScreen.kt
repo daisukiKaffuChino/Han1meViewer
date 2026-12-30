@@ -33,6 +33,9 @@ object DownloadRoute : HanimeScreen
 object AccountRoute : HanimeScreen
 
 @Serializable
+object InteractionRoute : HanimeScreen
+
+@Serializable
 object LoginRoute : HanimeScreen
 
 @Serializable
@@ -78,6 +81,8 @@ data class VideoRoute(
     val localUri: String? = null,
     val autoPlay: Boolean = false,
     val isDirectMedia: Boolean = false,
+    val initialCommentId: String? = null,
+    val initialReplyId: String? = null,
 ) : HanimeScreen {
     companion object {
         /** 仅播放指定本地文件或直链 URL，无对应站点影片详情。 */

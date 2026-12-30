@@ -24,6 +24,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import io.github.daisukikaffuchino.han1meviewer.BuildConfig
+import io.github.daisukikaffuchino.han1meviewer.logic.NotificationCenter
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import io.github.daisukikaffuchino.han1meviewer.logic.network.SiteRotationMonitor
 import io.github.daisukikaffuchino.han1meviewer.R
@@ -186,6 +187,9 @@ class MainActivity : BaseActivity() {
     override fun onStart() {
         super.onStart()
         registerPipReceiver()
+        if (SettingsRepository.isAlreadyLogin) {
+            NotificationCenter.refreshUnreadCount()
+        }
     }
 
     private fun registerPipReceiver() {

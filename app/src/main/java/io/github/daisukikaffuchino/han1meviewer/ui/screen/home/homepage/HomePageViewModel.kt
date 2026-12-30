@@ -2,6 +2,7 @@ package io.github.daisukikaffuchino.han1meviewer.ui.screen.home.homepage
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.daisukikaffuchino.han1meviewer.logic.NotificationCenter
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import io.github.daisukikaffuchino.han1meviewer.logic.AppUpdateChecker
 import io.github.daisukikaffuchino.han1meviewer.logic.AppUpdateState
@@ -97,6 +98,9 @@ class HomePageViewModel: ViewModel() {
                         AppViewModel.csrfToken = networkState.data.csrfToken
                         networkState.data.userId.takeIf { it.isNotEmpty() }?.let { userId ->
                             SettingsRepository.setSavedUserId(userId)
+                        }
+                        if (SettingsRepository.isAlreadyLogin) {
+                            NotificationCenter.refreshUnreadCount()
                         }
                         val homeData = HomeData(page = networkState.data)
                         _homePageFlow.value =

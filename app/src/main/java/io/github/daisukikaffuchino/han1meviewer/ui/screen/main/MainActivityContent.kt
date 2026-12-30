@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.daisukikaffuchino.han1meviewer.logic.NotificationCenter
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
 import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.HCacheManager
@@ -107,6 +108,14 @@ fun MainActivityContent(
     val showStorageSwitchNotice by HCacheManager.storageSwitchNotice.collectAsStateWithLifecycle()
     val isLoggedIn by SettingsRepository.loginStateFlow.collectAsStateWithLifecycle()
     val checkInEnabled by SettingsRepository.checkInEnabledFlow.collectAsStateWithLifecycle()
+    val unreadNotificationCount by NotificationCenter.unreadCount.collectAsStateWithLifecycle()
+    LaunchedEffect(isLoggedIn) {
+        if (isLoggedIn) {
+            NotificationCenter.refreshUnreadCount()
+        } else {
+            NotificationCenter.reset()
+        }
+    }
     val headerAvatarUrl = if (isLoggedIn) {
         (homeState as? PagedUiState.Success)?.data?.page?.avatarUrl
     } else {
@@ -173,6 +182,7 @@ fun MainActivityContent(
         isLoading = headerIsLoading,
         currentSite = SettingsRepository.baseUrl,
         checkInEnabled = checkInEnabled,
+        unreadNotificationCount = unreadNotificationCount,
         onAvatarClick = {
             if (isLoggedIn) {
                 scope.launch { drawerState.close() }

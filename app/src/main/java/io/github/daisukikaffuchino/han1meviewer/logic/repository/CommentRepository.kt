@@ -2,6 +2,7 @@ package io.github.daisukikaffuchino.han1meviewer.logic.repository
 
 import io.github.daisukikaffuchino.han1meviewer.logic.Parser
 import io.github.daisukikaffuchino.han1meviewer.logic.model.CommentPlace
+import io.github.daisukikaffuchino.han1meviewer.logic.model.UserCommentHistoryFilter
 import io.github.daisukikaffuchino.han1meviewer.logic.model.VideoCommentArgs
 import io.github.daisukikaffuchino.han1meviewer.logic.model.VideoComments
 import io.github.daisukikaffuchino.han1meviewer.logic.network.HanimeApi
@@ -22,6 +23,15 @@ object CommentRepository {
     fun getCommentReply(commentId: String) = websiteIOFlow(
         request = { HanimeApi.getCommentReply(commentId) },
         action = Parser::commentReply
+    )
+
+    fun getUserCommentHistory(
+        userId: String,
+        filter: UserCommentHistoryFilter,
+        page: Int,
+    ) = websiteIOFlow(
+        request = { HanimeApi.getUserCommentHistory(userId, filter.queryValue, page) },
+        action = { Parser.userCommentHistory(it, page) }
     )
 
     fun postComment(

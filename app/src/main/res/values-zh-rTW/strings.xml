@@ -840,4 +840,26 @@
     <string name="sort_by_date_descending">時間反排序</string>
     <string name="sort_by_alphabet_ascending">字母正排序</string>
     <string name="sort_by_alphabet_descending">字母反排序</string>
+    <string name="interaction_messages">互動訊息</string>
+    <string name="notifications">訊息通知</string>
+    <string name="my_comments">我的評論</string>
+    <string name="mark_all_read">全部已讀</string>
+    <string name="mark_all_read_title">全部標記為已讀？</string>
+    <string name="mark_all_read_message">將把所有未讀通知標記為已讀。</string>
+    <string name="all_notifications_read">已將全部通知標記為已讀</string>
+    <string name="mark_all_read_failed">全部已讀失敗，請稍後重試</string>
+    <string name="notification_read_failed">標記已讀失敗</string>
+    <string name="notification_filter_unread">未讀</string>
+    <string name="notification_filter_replies">回覆</string>
+    <string name="notification_filter_likes">讚好</string>
+    <string name="notification_filter_system">系統</string>
+    <string name="notification_type_like">讚好</string>
+    <string name="notification_type_reply">回覆</string>
+    <string name="no_notifications">暫無通知</string>
+    <string name="no_system_notifications">暫無系統通知</string>
+    <string name="comment_filter_all">全部</string>
+    <string name="no_comment_history">暫無評論與回覆記錄</string>
+    <string name="comment_target_not_found">未找到目標評論或回覆，可能已被刪除</string>
+    <string name="refresh_failed">重新整理失敗</string>
+    <string name="user_id_missing">未取得使用者 ID，請返回首頁重新整理後重試</string>
 </resources>

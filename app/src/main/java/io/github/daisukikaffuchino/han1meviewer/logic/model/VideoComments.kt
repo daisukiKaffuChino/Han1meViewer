@@ -54,6 +54,14 @@ data class VideoComments(
                 append(content.hashCode())
             }
         val realLikesCount get() = thumbUp
+
+        fun matchesCommentId(commentId: String?): Boolean = commentId != null && (
+            id == commentId ||
+                replyTargetIdOrNull == commentId ||
+                post.foreignId == commentId ||
+                reportableId == commentId
+            )
+
         fun incLikesCount(cancel: Boolean = false): VideoComment {
             return thumbUp?.let {
                 copy(

@@ -148,6 +148,7 @@ fun RenderVideoCommentContent(
     val commentUiState = remember(videoCode) {
         viewModel.getCommentUiState(videoCode)
     }
+    val focusReady by viewModel.focusReady.collectAsStateWithLifecycle()
     var childCommentId by remember { mutableStateOf(commentUiState.childCommentId) }
     val childSheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
@@ -159,6 +160,16 @@ fun RenderVideoCommentContent(
     )
     val scope = rememberCoroutineScope()
     val canLoadMoreComments by viewModel.hasMoreCommentsFlow.collectAsStateWithLifecycle()
+
+    LaunchedEffect(focusReady) {
+        val target = focusReady ?: return@LaunchedEffect
+        if (target.replyId != null) {
+            // 先丢掉上一个父评论的旧回复，再打开面板；面板进场后自行请求当前回复。
+            viewModel.prepareCommentReply(target.commentId)
+            childCommentId = target.commentId
+            viewModel.setChildCommentId(videoCode, target.commentId)
+        }
+    }
 
     // 發評論/回覆成功的反饋與兜底刷新：
     // 正常路徑下新評論由 ViewModel 本地插入（網站響應自帶渲染 HTML），
@@ -208,6 +219,9 @@ fun RenderVideoCommentContent(
         childCommentId?.let { currentCommentId ->
             HanimeModalBottomSheet(
                 onDismissRequest = {
+                    if (focusReady?.commentId == currentCommentId && focusReady?.replyId != null) {
+                        viewModel.consumeFocus()
+                    }
                     childCommentId = null
                     viewModel.setChildCommentId(videoCode, null)
                     viewModel.clearVideoReplyList()
@@ -274,6 +288,9 @@ fun RenderVideoCommentContent(
                             scope.launch { childSheetState.expand() }
                         }
                     },
+                    focusedReplyId = focusReady?.takeIf { it.commentId == currentCommentId }?.replyId,
+                    onFocusConsumed = viewModel::consumeFocus,
+                    onFocusTargetMissing = viewModel::onFocusTargetMissing,
                 )
             }
         }
@@ -370,6 +387,10 @@ fun RenderVideoCommentContent(
             onCommentScrollChange = { index, offset ->
                 viewModel.setCommentScrollState(videoCode, index, offset)
             },
+            focusedCommentId = focusReady?.commentId,
+            consumeFocusAfterScroll = focusReady?.replyId == null,
+            onFocusConsumed = viewModel::consumeFocus,
+            onFocusTargetMissing = viewModel::onFocusTargetMissing,
         )
     }
 }

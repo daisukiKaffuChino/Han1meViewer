@@ -4,7 +4,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.daisukikaffuchino.han1meviewer.R
@@ -25,6 +28,8 @@ fun VideoRouteContent(
     videoViewModel: VideoViewModel,
     commentViewModel: CommentViewModel,
     fromDownload: Boolean,
+    initialCommentId: String? = null,
+    initialReplyId: String? = null,
     pendingDownloadPrompt: DownloadPromptState?,
     onPendingDownloadPromptChange: (DownloadPromptState?) -> Unit,
     onRetry: () -> Unit,
@@ -51,6 +56,9 @@ fun VideoRouteContent(
     val hostUiState by videoViewModel.videoHostUiStateFlow.collectAsStateWithLifecycle()
     val settings by SettingsRepository.settings.collectAsStateWithLifecycle()
     val disableComments = settings.disableComments
+    var initialCommentTabApplied by rememberSaveable(videoCode, initialCommentId, initialReplyId) {
+        mutableStateOf(false)
+    }
     val tabs = remember(disableComments, hostUiState.commentBadgeCount, fromDownload) {
         buildList {
             add(VideoTabItem(R.string.introduction))
@@ -95,6 +103,18 @@ fun VideoRouteContent(
                 }
             }
         }
+    }
+
+    // 必须在 getCommentIfNeeded 之后发起定位：否则首次进场时 getComment 会把先发起的 focusJob 取消。
+    LaunchedEffect(videoCode, fromDownload, disableComments, initialCommentId, initialReplyId) {
+        if (fromDownload || disableComments || initialCommentId.isNullOrBlank()) return@LaunchedEffect
+        commentViewModel.code = videoCode
+        commentViewModel.getCommentIfNeeded(VIDEO_COMMENT_PREFIX, videoCode)
+        if (!initialCommentTabApplied) {
+            initialCommentTabApplied = true
+            videoViewModel.setSelectedTabIndex(videoCode, 1)
+        }
+        commentViewModel.focusComment(initialCommentId, initialReplyId)
     }
 
     VideoScreen(

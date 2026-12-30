@@ -56,17 +56,20 @@ import io.github.daisukikaffuchino.han1meviewer.ui.component.toUiMessage
 import io.github.daisukikaffuchino.han1meviewer.util.toUiMessage as toUiMessageWithContext
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.ComponentPreview
 import io.github.daisukikaffuchino.han1meviewer.ui.preview.fakeCommentList
 import io.github.daisukikaffuchino.han1meviewer.ui.screen.rememberRandomLoadingHint
 import io.github.daisukikaffuchino.han1meviewer.ui.theme.HanimeDefaults
 import io.github.daisukikaffuchino.han1meviewer.util.parseTimeStrToMinutes
 import io.github.daisukikaffuchino.han1meviewer.util.safeSortedBy
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,6 +88,9 @@ fun ChildCommentScreen(
     onThumbDown: (VideoComments.VideoComment) -> Unit,
     onCommentLikeSuccess: (VideoCommentArgs) -> Unit,
     onReplyStateChange: (Boolean) -> Unit = {},
+    focusedReplyId: String? = null,
+    onFocusConsumed: () -> Unit = {},
+    onFocusTargetMissing: () -> Unit = {},
 ) {
     val comments by commentsFlow.collectAsStateWithLifecycle()
     val state by commentStateFlow.collectAsStateWithLifecycle()
@@ -145,6 +151,31 @@ fun ChildCommentScreen(
     val sortedComments = remember(comments) {
         comments.safeSortedBy({ parseTimeStrToMinutes(it.date) }, descending = false)
     }
+    val listState = rememberLazyListState()
+    var highlightedReplyId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(focusedReplyId, sortedComments, state) {
+        val targetId = focusedReplyId ?: return@LaunchedEffect
+        if (state is UiState.Loading) return@LaunchedEffect
+        val targetIndex = sortedComments.indexOfFirst { it.matchesCommentId(targetId) }
+        if (targetIndex < 0) {
+            // 请求失败时页面已有错误与重试入口；保留目标，重试成功后再定位。
+            if (state is UiState.Success || state is UiState.Empty) {
+                onFocusTargetMissing()
+            }
+            return@LaunchedEffect
+        }
+        listState.animateScrollToItem(targetIndex)
+        highlightedReplyId = targetId
+        onFocusConsumed()
+    }
+
+    LaunchedEffect(highlightedReplyId) {
+        val targetId = highlightedReplyId ?: return@LaunchedEffect
+        delay(2_500.milliseconds)
+        if (highlightedReplyId == targetId) highlightedReplyId = null
+    }
+
     val nestedScrollInterop = rememberNestedScrollInteropConnection()
 
     BackHandler(enabled = replyingComment != null) {
@@ -243,6 +274,7 @@ fun ChildCommentScreen(
                 },
             ) {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxSize()
                         .nestedScroll(nestedScrollInterop),
@@ -252,6 +284,7 @@ fun ChildCommentScreen(
                     items(sortedComments, key = { it.stableKey }) { comment ->
                         VideoCommentCard(
                             comment = comment,
+                            isHighlighted = comment.matchesCommentId(highlightedReplyId),
                             onReply = {
                                 if (!isAlreadyLogin) {
                                     scope.launch { snackbarHostState.showSnackbar(loginFirstText) }

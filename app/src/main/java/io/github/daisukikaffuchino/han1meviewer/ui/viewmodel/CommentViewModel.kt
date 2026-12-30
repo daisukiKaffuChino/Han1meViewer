@@ -22,8 +22,10 @@ import io.github.daisukikaffuchino.utils.unsafeLazy
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -33,6 +35,11 @@ import kotlinx.coroutines.launch
  * @time 2022/06/28 028 14:18
  */
 class CommentViewModel : ViewModel() {
+
+    data class CommentAnchor(
+        val commentId: String,
+        val replyId: String? = null,
+    )
 
     data class CommentUiState(
         val firstVisibleItemIndex: Int = 0,
@@ -75,10 +82,20 @@ class CommentViewModel : ViewModel() {
 
     private var nextCommentOffset: Int? = null
     private var currentCommentType: String? = null
-    private var loadingMoreComments = false
+    private val _isLoadingMoreComments = MutableStateFlow(false)
+    private var lastLoadMoreFailed = false
     private var loadMoreToken = 0L
     private var loadMoreJob: Job? = null
     private var replyRequestJob: Job? = null
+    private var currentReplyCommentId: String? = null
+
+    private val _focusReady = MutableStateFlow<CommentAnchor?>(null)
+
+    /** 已确认主评论（必要时连同回复目标）存在，等待评论页滚动并高亮。 */
+    val focusReady: StateFlow<CommentAnchor?> = _focusReady.asStateFlow()
+
+    private var focusJob: Job? = null
+    private var lastFocusAnchor: CommentAnchor? = null
 
     /**
      * 最近一次請求的評論目標（影片代碼或預覽月份）。
@@ -111,6 +128,63 @@ class CommentViewModel : ViewModel() {
         _currentSortType.value = type
     }
 
+    /**
+     * 定位到指定主评论；若带 [replyId]，评论页会在找到父评论后打开回复面板并定位子回复。
+     *
+     * 主评论按网站游标分批加载，目标可能不在首批，这里逐批拉取直到找到目标或无更多分页。
+     */
+    fun focusComment(commentId: String, replyId: String? = null) {
+        val anchor = CommentAnchor(commentId, replyId?.takeIf { it.isNotBlank() })
+        // 屏幕旋转会重跑进场 effect，不能因为同一条路由就再次抢滚动位置。
+        if (anchor == lastFocusAnchor) return
+        lastFocusAnchor = anchor
+        _focusReady.value = null
+        focusJob?.cancel()
+        focusJob = viewModelScope.launch {
+            if (loadCommentsUntilContains(commentId)) {
+                _focusReady.value = anchor
+            } else {
+                SonnerToast.warning(R.string.comment_target_not_found)
+            }
+        }
+    }
+
+    fun consumeFocus() {
+        _focusReady.value = null
+    }
+
+    fun onFocusTargetMissing() {
+        _focusReady.value = null
+        SonnerToast.warning(R.string.comment_target_not_found)
+    }
+
+    private suspend fun loadCommentsUntilContains(commentId: String): Boolean {
+        while (true) {
+            when (_videoCommentStateFlow.value) {
+                is UiState.Loading -> {
+                    _videoCommentStateFlow.first { it !is UiState.Loading }
+                    continue
+                }
+
+                is UiState.Success -> {
+                    if (_videoCommentFlow.value.any { it.matchesCommentId(commentId) }) return true
+                    if (_isLoadingMoreComments.value) {
+                        _isLoadingMoreComments.first { !it }
+                        continue
+                    }
+                    if (!_hasMoreComments.value || nextCommentOffset == null) return false
+                    loadMoreComments()
+                    _isLoadingMoreComments.first { !it }
+                    if (lastLoadMoreFailed) return false
+                }
+
+                // 网络错误时页面已有错误与重试入口；保留这次定位，等用户重试成功后继续。
+                is UiState.Error -> _videoCommentStateFlow.first { it !is UiState.Error }
+                is UiState.Empty -> return false
+            }
+        }
+    }
+
     fun getCommentUiState(code: String): CommentUiState {
         return commentUiStateMap[code] ?: CommentUiState()
     }
@@ -133,18 +207,29 @@ class CommentViewModel : ViewModel() {
     }
 
     fun clearCommentData() {
+        focusJob?.cancel()
+        focusJob = null
+        _focusReady.value = null
+        lastFocusAnchor = null
         commentRequestJob?.cancel()
         commentRequestJob = null
         loadMoreToken++
         loadMoreJob?.cancel()
         loadMoreJob = null
-        loadingMoreComments = false
+        _isLoadingMoreComments.value = false
+        lastLoadMoreFailed = false
         _hasMoreComments.value = false
         nextCommentOffset = null
         _videoCommentFlow.value = emptyList()
     }
 
     fun getComment(type: String, code: String) {
+        if (code != lastCommentCode) {
+            focusJob?.cancel()
+            focusJob = null
+            _focusReady.value = null
+            lastFocusAnchor = null
+        }
         lastCommentCode = code
         currentCommentType = type
         _hasMoreComments.value = false
@@ -153,11 +238,11 @@ class CommentViewModel : ViewModel() {
         loadMoreToken++
         loadMoreJob?.cancel()
         loadMoreJob = null
-        loadingMoreComments = false
+        _isLoadingMoreComments.value = false
+        lastLoadMoreFailed = false
         commentRequestJob = viewModelScope.launch {
             _videoCommentStateFlow.value = UiState.Loading
             CommentRepository.getComments(type, code).collect { state ->
-                _videoCommentStateFlow.value = state
                 if (state is UiState.Success) {
                     _hasMoreComments.value = state.data.hasMoreComments
                     nextCommentOffset = state.data.nextCommentOffset
@@ -169,6 +254,8 @@ class CommentViewModel : ViewModel() {
                         else -> prevList
                     }
                 }
+                // 先更新列表与分页状态，再发射 UiState，保证 focusComment 唤醒时立即可见。
+                _videoCommentStateFlow.value = state
             }
         }
     }
@@ -193,32 +280,40 @@ class CommentViewModel : ViewModel() {
     fun loadMoreComments() {
         val type = currentCommentType ?: return
         val code = lastCommentCode ?: return
-        if (!_hasMoreComments.value || loadingMoreComments) return
+        if (!_hasMoreComments.value || _isLoadingMoreComments.value) return
         val offset = nextCommentOffset ?: return
         val token = ++loadMoreToken
-        loadingMoreComments = true
+        lastLoadMoreFailed = false
+        _isLoadingMoreComments.value = true
         loadMoreJob = viewModelScope.launch {
             try {
                 CommentRepository.getComments(type, code, offset).collect { state ->
-                    if (state is UiState.Success &&
-                        loadMoreToken == token &&
-                        lastCommentCode == code &&
-                        currentCommentType == type
-                    ) {
-                        _videoCommentFlow.update { prevList ->
-                            mergeDistinctByKey(
-                                existing = prevList,
-                                incoming = state.data.videoComment,
-                                key = VideoComments.VideoComment::stableKey,
-                            ).first
+                    if (loadMoreToken != token || lastCommentCode != code || currentCommentType != type) {
+                        return@collect
+                    }
+                    when (state) {
+                        is UiState.Success -> {
+                            _videoCommentFlow.update { prevList ->
+                                mergeDistinctByKey(
+                                    existing = prevList,
+                                    incoming = state.data.videoComment,
+                                    key = VideoComments.VideoComment::stableKey,
+                                ).first
+                            }
+                            _hasMoreComments.value = state.data.hasMoreComments
+                            nextCommentOffset = state.data.nextCommentOffset
                         }
-                        _hasMoreComments.value = state.data.hasMoreComments
-                        nextCommentOffset = state.data.nextCommentOffset
+
+                        is UiState.Error -> {
+                            lastLoadMoreFailed = true
+                        }
+
+                        else -> Unit
                     }
                 }
             } finally {
                 if (loadMoreToken == token) {
-                    loadingMoreComments = false
+                    _isLoadingMoreComments.value = false
                 }
             }
         }
@@ -228,12 +323,27 @@ class CommentViewModel : ViewModel() {
         _videoCommentFlow.update { comments }
     }
 
+    /**
+     * 定位回复前先清掉上一个父评论的回复，避免回复面板拿到旧列表后误判目标不存在。
+     * 实际请求仍由回复面板进场时的 [getCommentReply] 发起。
+     */
+    fun prepareCommentReply(commentId: String) {
+        if (currentReplyCommentId == commentId && _videoReplyStateFlow.value is UiState.Success) return
+        replyRequestJob?.cancel()
+        replyRequestJob = null
+        currentReplyCommentId = null
+        _videoReplyStateFlow.value = UiState.Loading
+        _videoReplyFlow.value = emptyList()
+    }
+
     fun getCommentReply(commentId: String) {
         replyRequestJob?.cancel()
+        currentReplyCommentId = commentId
         replyRequestJob = viewModelScope.launch {
             // 每次获取评论回复时，都会重新加载
             _videoReplyStateFlow.value = UiState.Loading
             CommentRepository.getCommentReply(commentId).collect { state ->
+                if (currentReplyCommentId != commentId) return@collect
                 _videoReplyStateFlow.value = state
                 _videoReplyFlow.update { prevList ->
                     when (state) {
@@ -441,5 +551,10 @@ class CommentViewModel : ViewModel() {
             }
         }
     }
-    fun clearVideoReplyList() { _videoReplyFlow.value = emptyList() }
+    fun clearVideoReplyList() {
+        replyRequestJob?.cancel()
+        replyRequestJob = null
+        currentReplyCommentId = null
+        _videoReplyFlow.value = emptyList()
+    }
 }

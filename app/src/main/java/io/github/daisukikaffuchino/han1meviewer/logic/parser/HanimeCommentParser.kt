@@ -144,83 +144,8 @@ internal object HanimeCommentParser {
         )
     }
 
-    fun commentReply(body: String): UiState<VideoComments> {
-        val jsonObject = JSONObject(body)
-        val replyBody = jsonObject.get("replies").toString()
-        val parseBody = Jsoup.parse(replyBody).body()
-        val replyStart = parseBody.selectFirst("div[id^=reply-start]")
-        val replyList = mutableListOf<VideoComments.VideoComment>()
-        val allRepliesClass = replyStart?.children() ?: return UiState.Success(VideoComments(replyList))
-        for (i in allRepliesClass.indices step 2) {
-            val basicClass = allRepliesClass.getOrNull(i)
-            val postClass = allRepliesClass.getOrNull(i + 1)
-            if (basicClass == null || postClass == null) continue
-            replyList.add(parseReplyPair(basicClass, postClass))
-        }
-
-        return UiState.Success(VideoComments(replyList))
-    }
-
-    /**
-     * 解析一條回覆（「基本信息 + 點讚表單」成對節點），loadReplies 與 replyComment 響應共用。
-     */
-    private fun parseReplyPair(
-        basicClass: Element,
-        postClass: Element,
-    ): VideoComments.VideoComment {
-        val avatarUrl = basicClass.selectFirst("img")?.absUrl("src")
-            .throwIfParseNull("commentReply", "avatarUrl")
-        val textClass = basicClass.getElementsByClass("comment-index-text")
-        val nameAndDateClass = textClass.firstOrNull()
-        val username = nameAndDateClass?.selectFirst("a")?.ownText()?.trim()
-            .throwIfParseNull("commentReply", "name")
-        val date = nameAndDateClass?.selectFirst("span")?.ownText()?.trim()
-            .throwIfParseNull("commentReply", "date")
-        val content = textClass.getOrNull(1)?.text()
-            .throwIfParseNull("commentReply", "content")
-        val thumbUp = postClass
-            .select("span[style]").getOrNull(1)
-            ?.text()?.toIntOrNull()
-
-        val foreignId = postClass.getElementById("foreign_id")?.attr("value")
-        val isPositive = postClass.getElementById("is_positive")?.attr("value")
-        val commentLikesCount =
-            postClass.selectFirst("input[name=comment-likes-count]")?.attr("value")
-        val commentLikesSum =
-            postClass.selectFirst("input[name=comment-likes-sum]")?.attr("value")
-        val likeCommentStatus =
-            postClass.selectFirst("input[name=like-comment-status]")?.attr("value")
-        val unlikeCommentStatus =
-            postClass.selectFirst("input[name=unlike-comment-status]")?.attr("value")
-        val post = VideoComments.VideoComment.POST(
-            foreignId.logIfParseNull(
-                "commentReply",
-                "foreignId",
-                loginNeeded = true
-            ),
-            isPositive == "1",
-            commentLikesCount?.toIntOrNull().logIfParseNull(
-                "commentReply",
-                "commentLikesCount", loginNeeded = true
-            ),
-            commentLikesSum?.toIntOrNull().logIfParseNull(
-                "commentReply",
-                "commentLikesSum", loginNeeded = true
-            ),
-            likeCommentStatus == "1",
-            unlikeCommentStatus == "1",
-        )
-        val reportableId = basicClass.select("span.report-btn").first()?.attr("data-reportable-id")
-        val reportableType = basicClass.select("span.report-btn").first()?.attr("data-reportable-type")
-        return VideoComments.VideoComment(
-            avatar = avatarUrl, username = username, date = date,
-            content = content,
-            thumbUp = thumbUp.logIfParseNull("commentReply", "thumbUp"),
-            id = null,
-            isChildComment = true, post = post, reportableId = reportableId,
-            reportableType = reportableType, redirectUrl = ""
-        )
-    }
+    fun commentReply(body: String): UiState<VideoComments> =
+        CommentReplyParser.parseReplies(body)
 
     /**
      * 2025-11 改版後 createComment 響應：
@@ -250,15 +175,9 @@ internal object HanimeCommentParser {
         return runCatching {
             val jsonObject = JSONObject(body)
             val parentId = jsonObject.optString("comment_id").takeIf { it.isNotBlank() }
-            val replyBody = Jsoup.parse(jsonObject.optString("single_video_comment")).body()
-            // 新回覆與 loadReplies 相同，是「基本信息 + 點讚表單」成對節點
-            val basicClass = replyBody.children().firstOrNull()
-            val postClass = replyBody.children().getOrNull(1)
-            val reply = if (basicClass != null && postClass != null) {
-                runCatching { parseReplyPair(basicClass, postClass) }.getOrNull()
-            } else {
-                null
-            }
+            val reply = runCatching {
+                CommentReplyParser.parseSingleReplyHtml(jsonObject.optString("single_video_comment"))
+            }.getOrNull()
             UiState.Success(PostCommentResult(comment = reply, parentCommentId = parentId))
         }.getOrElse {
             LogUtil.e("Parse::postReplyResponse", "parse failed: ${it.message}")

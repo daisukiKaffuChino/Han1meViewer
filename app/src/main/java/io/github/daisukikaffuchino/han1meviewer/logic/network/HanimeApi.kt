@@ -2,6 +2,8 @@ package io.github.daisukikaffuchino.han1meviewer.logic.network
 
 import io.github.daisukikaffuchino.han1meviewer.EMPTY_STRING
 import io.github.daisukikaffuchino.han1meviewer.logic.SettingsRepository
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
@@ -203,6 +205,13 @@ internal object HanimeApi {
     suspend fun getCommentReply(commentId: String): Response<ResponseBody> =
         HanimeNetwork.commentService.getCommentReply(commentId)
 
+    suspend fun getUserCommentHistory(
+        userId: String,
+        filter: String,
+        page: Int,
+    ): Response<ResponseBody> =
+        HanimeNetwork.commentService.getUserCommentHistory(userId, filter, page)
+
     suspend fun postComment(
         csrfToken: String?,
         currentUserId: String,
@@ -254,6 +263,31 @@ internal object HanimeApi {
         reportableType = reportableType,
         reason = reason
     )
+
+    //</editor-fold>
+
+    //<editor-fold desc="Notifications">
+
+    suspend fun getNotifications(filter: String, page: Int): Response<ResponseBody> =
+        HanimeNetwork.notificationService.getNotifications(filter, page)
+
+    suspend fun getNotificationDropdown(): Response<ResponseBody> =
+        HanimeNetwork.notificationService.getNotificationDropdown()
+
+    suspend fun markNotificationRead(
+        id: String,
+        type: String,
+        csrfToken: String?,
+    ): Response<ResponseBody> {
+        val body = buildJsonObject { put("type", type) }
+            .toString()
+            .toRequestBody("application/json".toMediaType())
+        return HanimeNetwork.notificationService.markNotificationRead(
+            id = id,
+            csrfToken = csrfToken,
+            body = body,
+        )
+    }
 
     //</editor-fold>
 

@@ -1,5 +1,6 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.component
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.combinedClickable
@@ -26,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -65,6 +67,7 @@ fun VideoCommentCard(
     onThumbDown: () -> Unit,
     onReport: () -> Unit,
     onViewMoreReplies: (() -> Unit)? = null,
+    isHighlighted: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
@@ -74,10 +77,19 @@ fun VideoCommentCard(
         pressed = pressed,
         animationSpec = HanimeDefaults.shapesDefaultAnimationSpec,
     )
+    val baseCardColor = HanimeDefaults.Colors.card
+    val highlightCardColor = MaterialTheme.colorScheme.primary
+        .copy(alpha = 0.12f)
+        .compositeOver(baseCardColor)
+    val containerColor by animateColorAsState(
+        targetValue = if (isHighlighted) highlightCardColor else baseCardColor,
+        label = "commentCardHighlightColor",
+    )
 
     CardContainerSurface(
         modifier = modifier.fillMaxWidth(),
         shape = cardShape,
+        color = containerColor,
     ) {
         Column(
             modifier = Modifier

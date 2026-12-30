@@ -870,4 +870,26 @@ Recommendations are as follows:\n
     <string name="sort_by_date_descending">Sort by Date Descending</string>
     <string name="sort_by_alphabet_ascending">Sort by Alphabet Ascending</string>
     <string name="sort_by_alphabet_descending">Sort by Alphabet Descending</string>
+    <string name="interaction_messages">Interactions</string>
+    <string name="notifications">Notifications</string>
+    <string name="my_comments">My Comments</string>
+    <string name="mark_all_read">Mark all read</string>
+    <string name="mark_all_read_title">Mark all as read?</string>
+    <string name="mark_all_read_message">All unread notifications will be marked as read.</string>
+    <string name="all_notifications_read">All notifications marked as read</string>
+    <string name="mark_all_read_failed">Failed to mark all as read</string>
+    <string name="notification_read_failed">Failed to mark notification as read</string>
+    <string name="notification_filter_unread">Unread</string>
+    <string name="notification_filter_replies">Replies</string>
+    <string name="notification_filter_likes">Likes</string>
+    <string name="notification_filter_system">System</string>
+    <string name="notification_type_like">Like</string>
+    <string name="notification_type_reply">Reply</string>
+    <string name="no_notifications">No notifications yet</string>
+    <string name="no_system_notifications">No system notifications yet</string>
+    <string name="comment_filter_all">All</string>
+    <string name="no_comment_history">No comments or replies yet</string>
+    <string name="comment_target_not_found">Target comment or reply was not found</string>
+    <string name="refresh_failed">Refresh failed</string>
+    <string name="user_id_missing">Unable to get user ID. Please refresh the home page and try again.</string>
 </resources>

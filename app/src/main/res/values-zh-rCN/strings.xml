@@ -854,4 +854,26 @@
     <string name="sort_by_date_descending">时间反排序</string>
     <string name="sort_by_alphabet_ascending">字母正排序</string>
     <string name="sort_by_alphabet_descending">字母反排序</string>
+    <string name="interaction_messages">互动消息</string>
+    <string name="notifications">消息通知</string>
+    <string name="my_comments">我的评论</string>
+    <string name="mark_all_read">全部已读</string>
+    <string name="mark_all_read_title">全部标记为已读？</string>
+    <string name="mark_all_read_message">将把所有未读通知标记为已读。</string>
+    <string name="all_notifications_read">已将全部通知标记为已读</string>
+    <string name="mark_all_read_failed">全部已读失败，请稍后重试</string>
+    <string name="notification_read_failed">标记已读失败</string>
+    <string name="notification_filter_unread">未读</string>
+    <string name="notification_filter_replies">回复</string>
+    <string name="notification_filter_likes">点赞</string>
+    <string name="notification_filter_system">系统</string>
+    <string name="notification_type_like">点赞</string>
+    <string name="notification_type_reply">回复</string>
+    <string name="no_notifications">暂无通知</string>
+    <string name="no_system_notifications">暂无系统通知</string>
+    <string name="comment_filter_all">全部</string>
+    <string name="no_comment_history">暂无评论与回复记录</string>
+    <string name="comment_target_not_found">未找到目标评论或回复，可能已被删除</string>
+    <string name="refresh_failed">刷新失败</string>
+    <string name="user_id_missing">未获取到用户 ID，请返回首页刷新后重试</string>
 </resources>
