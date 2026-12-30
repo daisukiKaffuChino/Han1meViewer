@@ -1,5 +1,6 @@
 package io.github.daisukikaffuchino.han1meviewer.ui.player
 
+import io.github.daisukikaffuchino.han1meviewer.HanimeResolution
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -75,9 +76,7 @@ class ComposePlaybackController(
         requestedLooping = looping
         pausedByAudioFocusLoss = false
         restoreDuckIfNeeded()
-        val selectedIndex = qualities.indexOfFirst { it.label == preferredQuality }
-            .takeIf { it >= 0 }
-            ?: qualities.lastIndex
+        val selectedIndex = selectPreferredQualityIndex(qualities, preferredQuality)
         val currentEngine = mutableState.value.engine
         mutableState.value = ComposePlaybackState(
             title = title,
@@ -287,4 +286,36 @@ class ComposePlaybackController(
     private companion object {
         const val DUCK_VOLUME_FACTOR = 0.2f
     }
+}
+
+/**
+ * 为播放列表选择最合适的初始清晰度索引：
+ * 1. 精确命中 [preferredQuality]（忽略大小写）；
+ * 2. 未命中时按分辨率高度就近向下回退（例如偏好 4K，无 4K 时选 1080P）；
+ * 3. 若所有可用源都高于偏好画质（例如偏好 480P 但仅有 1080P/720P），选最接近偏好的最低档；
+ * 4. 无法解析高度时回退首项（最高可用源）。
+ */
+internal fun selectPreferredQualityIndex(
+    qualities: List<PlaybackQuality>,
+    preferredQuality: String?,
+): Int {
+    if (qualities.isEmpty()) return -1
+    if (!preferredQuality.isNullOrBlank()) {
+        val exactIndex = qualities.indexOfFirst { it.label.equals(preferredQuality, ignoreCase = true) }
+        if (exactIndex >= 0) return exactIndex
+        val preferredHeight = HanimeResolution.parseHeight(preferredQuality)
+        if (preferredHeight != null) {
+            val indexedHeights = qualities.mapIndexedNotNull { index, quality ->
+                HanimeResolution.parseHeight(quality.label)?.let { height -> index to height }
+            }
+            indexedHeights
+                .filter { (_, height) -> height <= preferredHeight }
+                .maxByOrNull { (_, height) -> height }
+                ?.let { (index, _) -> return index }
+            indexedHeights
+                .minByOrNull { (_, height) -> height }
+                ?.let { (index, _) -> return index }
+        }
+    }
+    return 0
 }

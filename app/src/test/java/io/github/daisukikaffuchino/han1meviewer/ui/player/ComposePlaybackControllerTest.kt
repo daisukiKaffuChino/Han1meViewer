@@ -145,6 +145,35 @@ class ComposePlaybackControllerTest {
         controller.release()
     }
 
+    @Test
+    fun `preferred quality falls back cleanly by resolution height`() {
+        val standard = listOf(
+            PlaybackQuality(label = "1080P", uri = "https://example.com/1080.mp4"),
+            PlaybackQuality(label = "720P", uri = "https://example.com/720.mp4"),
+            PlaybackQuality(label = "480P", uri = "https://example.com/480.mp4"),
+        )
+        val with4k = listOf(
+            PlaybackQuality(label = "4K", uri = "https://example.com/4k.mp4"),
+            PlaybackQuality(label = "720P", uri = "https://example.com/720.mp4"),
+            PlaybackQuality(label = "480P", uri = "https://example.com/480.mp4"),
+        )
+        val hdOnly = listOf(
+            PlaybackQuality(label = "1080P", uri = "https://example.com/1080.mp4"),
+            PlaybackQuality(label = "720P", uri = "https://example.com/720.mp4"),
+        )
+
+        // 偏好 4K 但视频只有 1080P/720P/480P 时，回退到 1080P 而非 480P
+        assertEquals(0, selectPreferredQualityIndex(standard, "4K"))
+        // 精确命中 4K
+        assertEquals(0, selectPreferredQualityIndex(with4k, "4K"))
+        // 偏好 1080P 但视频只有 4K/720P/480P 时，向下回退到 720P
+        assertEquals(1, selectPreferredQualityIndex(with4k, "1080P"))
+        // 偏好 480P 但视频只有 1080P/720P 时，选最接近偏好的 720P
+        assertEquals(1, selectPreferredQualityIndex(hdOnly, "480P"))
+        // 无偏好时选最高画质
+        assertEquals(0, selectPreferredQualityIndex(standard, null))
+    }
+
     private fun newController(
         engine: FakePlaybackEngine,
         focus: FakeAudioFocusController,

@@ -523,9 +523,10 @@ object SafFileManager {
                             videoBaseName != null &&
                                 DownloadFileNames.matchesVideoStem(videoCode, quality, videoBaseName)
                         }
-                        val pattern = """_(\d+P)\.[^.]+$""".toRegex(RegexOption.IGNORE_CASE)
+                        // 文件名末尾清晰度支持数字+P（如 1080P/2160P）以及 4K/8K。
+                        val pattern = """_(\d+P|4K|8K)\.[^.]+$""".toRegex(RegexOption.IGNORE_CASE)
                         val quality = qualityFromInfo
-                            ?: pattern.find(videoName.orEmpty())?.groupValues?.get(1)
+                            ?: pattern.find(videoName.orEmpty())?.groupValues?.get(1)?.uppercase()
                             ?: "unknow"
                         val videoUrl = videoUrls?.get(quality)
                             ?.jsonObject

@@ -14,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.daisukikaffuchino.han1meviewer.HorizontalCardCountConfig
+import io.github.daisukikaffuchino.han1meviewer.HanimeResolution
 import io.github.daisukikaffuchino.han1meviewer.R
 import io.github.daisukikaffuchino.han1meviewer.SearchGridColumnsConfig
 import io.github.daisukikaffuchino.han1meviewer.ui.component.ChoiceDialog
@@ -114,7 +115,7 @@ fun HomeSettingsScreen(
     ChoiceDialog(
         visible = activeDialog == HomeSettingsChoiceDialog.VideoQuality,
         title = stringResource(R.string.default_video_quilty),
-        options = listOf("480P" to "480P", "720P" to "720P", "1080P" to "1080P"),
+        options = HanimeResolution.QUALITY_OPTIONS.map { it to it },
         selectedValue = state.defaultVideoQuality,
         onDismiss = { activeDialog = null },
         onSelect = {
